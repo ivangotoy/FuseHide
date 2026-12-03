@@ -325,6 +325,8 @@ Download artifacts from [GitHub Releases](https://github.com/XiaoTong6666/FuseHi
 
 Builds of this fork: [Forgejo releases](https://git.digtvbg.com/ivangotoy/FuseHide/releases). Each release is one `FuseHide-v<version>.zip` that is both the module zip and the app APK. Its module updates through this fork's `.forgejo/update.json`. It is signed with the fork's own key, so an app installed from upstream's releases has to be uninstalled once before the first fork zip installs. Uninstalling deletes all of the app's saved settings (hidden targets, hidden packages, exemptions and switches): copy the editor texts out first and enter them again afterwards.
 
+The rules apply in every Android user, a work profile included: paths are matched under each user's own `/storage/emulated/<user>` (shown as `/storage/emulated/0` below), and a package rule hides from that package in every user it is installed in. Rules are edited in the app of the main user (user 0); the MediaProvider of another user reads them from there and picks up changes without a reboot.
+
 ### LSPosed mode
 
 1. Install the FuseHide APK.
