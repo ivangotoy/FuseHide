@@ -30,19 +30,19 @@ struct CasefoldAsciiAlias {
 };
 
 inline constexpr CasefoldAsciiAlias kCasefoldAsciiAliases[] = {
-    {"\xC3\x9F", "ss"},      // U+00DF LATIN SMALL LETTER SHARP S
-    {"\xC5\xBF", "s"},       // U+017F LATIN SMALL LETTER LONG S
-    {"\xCD\xBE", ";"},       // U+037E GREEK QUESTION MARK
-    {"\xE1\xBA\x9E", "ss"},  // U+1E9E LATIN CAPITAL LETTER SHARP S
-    {"\xE1\xBF\xAF", "`"},   // U+1FEF GREEK VARIA
-    {"\xE2\x84\xAA", "k"},   // U+212A KELVIN SIGN
-    {"\xEF\xAC\x80", "ff"},  // U+FB00 LATIN SMALL LIGATURE FF
-    {"\xEF\xAC\x81", "fi"},  // U+FB01 LATIN SMALL LIGATURE FI
-    {"\xEF\xAC\x82", "fl"},  // U+FB02 LATIN SMALL LIGATURE FL
-    {"\xEF\xAC\x83", "ffi"}, // U+FB03 LATIN SMALL LIGATURE FFI
-    {"\xEF\xAC\x84", "ffl"}, // U+FB04 LATIN SMALL LIGATURE FFL
-    {"\xEF\xAC\x85", "st"},  // U+FB05 LATIN SMALL LIGATURE LONG S T
-    {"\xEF\xAC\x86", "st"},  // U+FB06 LATIN SMALL LIGATURE ST
+    {"\xC3\x9F", "ss"},       // U+00DF LATIN SMALL LETTER SHARP S
+    {"\xC5\xBF", "s"},        // U+017F LATIN SMALL LETTER LONG S
+    {"\xCD\xBE", ";"},        // U+037E GREEK QUESTION MARK
+    {"\xE1\xBA\x9E", "ss"},   // U+1E9E LATIN CAPITAL LETTER SHARP S
+    {"\xE1\xBF\xAF", "`"},    // U+1FEF GREEK VARIA
+    {"\xE2\x84\xAA", "k"},    // U+212A KELVIN SIGN
+    {"\xEF\xAC\x80", "ff"},   // U+FB00 LATIN SMALL LIGATURE FF
+    {"\xEF\xAC\x81", "fi"},   // U+FB01 LATIN SMALL LIGATURE FI
+    {"\xEF\xAC\x82", "fl"},   // U+FB02 LATIN SMALL LIGATURE FL
+    {"\xEF\xAC\x83", "ffi"},  // U+FB03 LATIN SMALL LIGATURE FFI
+    {"\xEF\xAC\x84", "ffl"},  // U+FB04 LATIN SMALL LIGATURE FFL
+    {"\xEF\xAC\x85", "st"},   // U+FB05 LATIN SMALL LIGATURE LONG S T
+    {"\xEF\xAC\x86", "st"},   // U+FB06 LATIN SMALL LIGATURE ST
 };
 
 inline bool HasCasefoldAsciiAlias(std::string_view value) {

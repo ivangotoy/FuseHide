@@ -45,7 +45,7 @@ nlink_t VisibleDirNlink(const CompiledHideRule& rule, const std::string& path, n
             continue;
         bool directory = entry->d_type == DT_DIR;
         if (entry->d_type == DT_UNKNOWN) {
-            struct stat st {};
+            struct stat st{};
             directory = fstatat(dirfd(dir), entry->d_name, &st, AT_SYMLINK_NOFOLLOW) == 0 &&
                         S_ISDIR(st.st_mode);
         }
@@ -393,7 +393,7 @@ extern "C" int WrappedReplyAttr(fuse_req_t req, const struct stat* attr, double 
     // A parent of a hidden target: never cache its attrs (the kernel shares them across uids),
     // and drop the hidden subdirectories from st_nlink for a uid they are hidden from. Outside
     // pf_getattr this is a pf_setattr reply, whose inode is unknown here.
-    struct stat patchedAttr {};
+    struct stat patchedAttr{};
     std::optional<std::string> path;
     if (gInPfGetattr && gPfGetattrIno != 0)
         path = LookupTrackedPathForInode(gPfGetattrIno);
