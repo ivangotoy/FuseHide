@@ -39,7 +39,10 @@ object PathDebugText {
         val matcher = unicodeEscapePattern.matcher(input)
         val buffer = StringBuffer()
         while (matcher.find()) {
-            matcher.appendReplacement(buffer, Character.toString(matcher.group(1)!!.toInt(16).toChar()))
+            matcher.appendReplacement(
+                buffer,
+                java.util.regex.Matcher.quoteReplacement(Character.toString(matcher.group(1)!!.toInt(16).toChar())),
+            )
         }
         matcher.appendTail(buffer)
         return buffer.toString()
