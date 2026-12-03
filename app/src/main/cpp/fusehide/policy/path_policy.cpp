@@ -323,7 +323,7 @@ bool MatchesRelativeHiddenPathList(std::string_view relativePath, bool exactOnly
 
 bool HideAllForStorageRoot(const CompiledHideRule& rule, std::string_view rootPath) {
     return IsEmulatedUserRoot(rootPath) ? rule.enableHideAllRootEntries
-                                               : rule.enableHideAllPublicRootEntries;
+                                        : rule.enableHideAllPublicRootEntries;
 }
 
 bool IsWildcardRootEntryCandidate(const CompiledHideRule& rule, std::string_view name,

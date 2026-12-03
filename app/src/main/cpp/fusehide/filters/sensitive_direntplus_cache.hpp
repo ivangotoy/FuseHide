@@ -17,7 +17,7 @@ namespace fusehide {
 // child's *kernel nodeid* only from a verified READDIRPLUS page for inode 1.
 // The nodeid is NOT the backing stat.st_ino (and never FUSE_ROOT_ID itself).
 inline std::optional<uint64_t> FindUserRootDirentplusNodeId(std::span<const char> input,
-                                                             std::string_view userName) {
+                                                            std::string_view userName) {
     constexpr size_t kEntryOut = 128;
     constexpr size_t kDirentHeader = 24;
     constexpr size_t kHeader = kEntryOut + kDirentHeader;

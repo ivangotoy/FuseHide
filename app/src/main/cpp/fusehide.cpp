@@ -233,9 +233,7 @@ void InvalidateTrackedHideTargetsForCurrentConfig(
             [&](std::string_view path) {
                 return previousRule && IsHideAffectedPath(*previousRule, path);
             },
-            [&](std::string_view path) {
-                return nextRule && IsHideAffectedPath(*nextRule, path);
-            });
+            [&](std::string_view path) { return nextRule && IsHideAffectedPath(*nextRule, path); });
         size_t changed = 0;
         for (const auto& candidate : planned) {
             // Changed targets first, then still-hidden paths. Both remain

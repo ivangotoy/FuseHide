@@ -1,10 +1,10 @@
 package io.github.xiaotong6666.fusehide.config
 
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 class BackupRulesTest {
     private fun excludes(section: String): List<String> {

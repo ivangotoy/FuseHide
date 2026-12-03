@@ -70,7 +70,6 @@ object HideConfigStore {
     private const val KEY_SNAPSHOT_VERSION = "snapshot_version"
     private const val REQUEST_TIMEOUT_MS = 3000L
 
-
     private fun snapshotContext(context: Context): Context = context.createDeviceProtectedStorageContext()
 
     private fun hasValidSnapshot(prefs: android.content.SharedPreferences): Boolean = prefs.getInt(KEY_SNAPSHOT_VERSION, 0) == SNAPSHOT_VERSION

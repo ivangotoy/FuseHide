@@ -109,7 +109,8 @@ inline constexpr const char* kTargetLibrary = "libfuse_jni.so";
 inline constexpr std::string_view kVisibleStorageRoots[] = {"/storage/emulated/0"};
 // Visible roots: each user's /storage/emulated/<user>, and public volumes, e.g. /storage/0000-0000.
 std::optional<std::string_view> VisibleStorageRootForPath(std::string_view path);
-// The Android user this (MediaProvider) process serves: getuid() / 100000, as FuseDaemon's MY_USER_ID.
+// The Android user this (MediaProvider) process serves: getuid() / 100000, as FuseDaemon's
+// MY_USER_ID.
 uint32_t OwnAndroidUserId();
 // /storage/emulated/<OwnAndroidUserId()>: the emulated root this daemon serves.
 const std::string& OwnEmulatedRoot();

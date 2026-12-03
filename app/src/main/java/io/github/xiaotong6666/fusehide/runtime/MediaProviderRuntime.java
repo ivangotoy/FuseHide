@@ -84,16 +84,20 @@ public final class MediaProviderRuntime {
         String uri = CrossUserConfig.observedChangeUri(CrossUserConfig.userIdOfUid(android.os.Process.myUid()));
         if (uri == null) return;
         try {
-            appContext.getContentResolver().registerContentObserver(
-                    android.net.Uri.parse(uri), false, new android.database.ContentObserver(mainHandler) {
-                        @Override
-                        public void onChange(boolean selfChange) {
-                            if (!started) return;
-                            configReload.requestObservedReload();
-                            new Thread(() -> DebugLogSettings.applyFromProvider(appContext),
-                                    "FuseHide-debug-refresh").start();
-                        }
-                    });
+            appContext
+                    .getContentResolver()
+                    .registerContentObserver(
+                            android.net.Uri.parse(uri), false, new android.database.ContentObserver(mainHandler) {
+                                @Override
+                                public void onChange(boolean selfChange) {
+                                    if (!started) return;
+                                    configReload.requestObservedReload();
+                                    new Thread(
+                                                    () -> DebugLogSettings.applyFromProvider(appContext),
+                                                    "FuseHide-debug-refresh")
+                                            .start();
+                                }
+                            });
             configObserverRegistered = true;
         } catch (Throwable th) {
             LOGGER.w("observe user 0 config " + uri, th);

@@ -880,8 +880,7 @@ void ResolveUnknownPrimaryRootNodes() {
             if (session.retiring || session.fuseUserdata == nullptr)
                 continue;
             std::lock_guard<std::mutex> trackingLock(session.tracking->mutex);
-            if (session.tracking->rootPath != OwnEmulatedRoot() ||
-                session.tracking->rootIno != 0)
+            if (session.tracking->rootPath != OwnEmulatedRoot() || session.tracking->rootIno != 0)
                 continue;
             ++session.rootProbeReaders;
             probes.push_back({{se, session.generation}, session.fuseUserdata});
