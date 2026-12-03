@@ -16,17 +16,23 @@
 
 package io.github.xiaotong6666.fusehide.config
 
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 
-/** MediaProvider's package names, and which installed package FuseHide talks to under them. */
+/**
+ * MediaProvider's package names, and which installed package FuseHide talks to under them. A device's
+ * MediaProvider uses one name and any app can install under the other, so a name is trusted only for a
+ * system package (PackageManager scans APEX and updated system packages as system).
+ */
 object MediaPackages {
     @JvmField
     val NAMES: List<String> = listOf(HideConfigStore.PACKAGE_MEDIA_GOOGLE, HideConfigStore.PACKAGE_MEDIA)
 
     /** applicationFlags: the installed package's ApplicationInfo.flags, null when it is not installed. */
     @JvmStatic
-    @Suppress("UNUSED_PARAMETER")
-    fun isTrusted(packageName: String?, applicationFlags: Int?): Boolean = packageName in NAMES
+    fun isTrusted(packageName: String?, applicationFlags: Int?): Boolean = packageName in NAMES &&
+        applicationFlags != null &&
+        (applicationFlags and ApplicationInfo.FLAG_SYSTEM) != 0
 
     @JvmStatic
     fun isTrusted(packageManager: PackageManager, packageName: String?): Boolean {
