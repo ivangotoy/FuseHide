@@ -58,9 +58,24 @@ object PathDebugActions {
         else -> null
     }
 
-    /** Whether a debug intent (any app can send one to the exported activity) may run mode on these paths. */
-    @Suppress("UNUSED_PARAMETER")
-    fun intentMayRun(mode: Int, pathText: String, pathText2: String): Boolean = true
+    /**
+     * Whether a debug intent (any app can send one to the exported activity) may run mode on these
+     * paths. Read-only probes only show their result in FuseHide's UI; a probe that changes the file
+     * system runs as FuseHide, so it must stay in shared storage.
+     */
+    fun intentMayRun(mode: Int, pathText: String, pathText2: String): Boolean = when (mode) {
+        in 0..4 -> true
+        7 -> isSharedStoragePath(pathText) && isSharedStoragePath(pathText2)
+        else -> isSharedStoragePath(pathText)
+    }
+
+    private val sharedStorageRoot = Regex("^/(?:sdcard|storage/emulated/[0-9]+)/[^/]")
+
+    private fun isSharedStoragePath(pathText: String): Boolean {
+        val rawPath = PathDebugText.unescapeUnicodeLiterals(pathText) ?: return false
+        return sharedStorageRoot.containsMatchIn(rawPath) &&
+            rawPath.split('/').none { it == "." || it == ".." }
+    }
 
     fun runPathCheck(mode: Int, pathText: String, pathText2: String): String {
         val rawPath = PathDebugText.unescapeUnicodeLiterals(pathText) ?: return ""
