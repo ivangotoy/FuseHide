@@ -323,7 +323,7 @@ The injected process also retries configuration loading around boot/user lifecyc
 
 Download artifacts from [GitHub Releases](https://github.com/XiaoTong6666/FuseHide/releases).
 
-Builds of this fork: [Forgejo releases](https://git.digtvbg.com/ivangotoy/FuseHide/releases). Each release is one `FuseHide-v<version>.zip` that is both the module zip and the app APK. Its module updates through this fork's `.forgejo/update.json`. It is signed with the fork's own key, so an app installed from upstream's releases has to be uninstalled once before the first fork zip installs. Uninstalling deletes the app's saved hide rules: copy the hidden-targets text out of the editor first and paste it back afterwards.
+Builds of this fork: [Forgejo releases](https://git.digtvbg.com/ivangotoy/FuseHide/releases). Each release is one `FuseHide-v<version>.zip` that is both the module zip and the app APK. Its module updates through this fork's `.forgejo/update.json`. It is signed with the fork's own key, so an app installed from upstream's releases has to be uninstalled once before the first fork zip installs. Uninstalling deletes all of the app's saved settings (hidden targets, hidden packages, exemptions and switches): copy the editor texts out first and enter them again afterwards.
 
 ### LSPosed mode
 
