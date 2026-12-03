@@ -17,6 +17,7 @@
 #include "fusehide/core/invalidation_admission.hpp"
 #include "fusehide/hooks/callback_coverage.hpp"
 #include "fusehide/filters/sensitive_direntplus_cache.hpp"
+#include "fusehide/core/uid_errno_remap.hpp"
 #include "fusehide/policy/casefold_alias.hpp"
 
 #include <condition_variable>
@@ -135,12 +136,6 @@ std::optional<int> Reply(fuse_req_t req, int err, const char* caller) {
 }
 
 }  // namespace ReplyErrorBridge
-
-struct UidErrRemapState {
-    int baselineErr = 0;
-    std::chrono::steady_clock::time_point expiresAt{};
-    uint32_t pendingCount = 0;
-};
 
 namespace {
 
@@ -1786,13 +1781,10 @@ int MaybeRewriteHiddenLeakErrno(fuse_req_t req, int err, const char* caller) {
             std::lock_guard<std::mutex> lock(tracking->mutex);
             const auto it = tracking->uidErrRemap.find(uid);
             if (it != tracking->uidErrRemap.end()) {
-                if (it->second.expiresAt >= std::chrono::steady_clock::now() &&
-                    it->second.baselineErr > 0 && it->second.pendingCount > 0) {
-                    uidBaselineErr = it->second.baselineErr;
-                    it->second.pendingCount--;
-                }
-                if (it->second.pendingCount == 0 ||
-                    it->second.expiresAt < std::chrono::steady_clock::now()) {
+                bool erase = false;
+                uidBaselineErr =
+                    ConsumeUidErrRemap(it->second, std::chrono::steady_clock::now(), &erase);
+                if (erase) {
                     tracking->uidErrRemap.erase(it);
                 }
             }
