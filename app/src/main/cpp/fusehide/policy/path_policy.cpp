@@ -293,6 +293,14 @@ std::optional<std::string> RelativePathForVisibleRoot(std::string_view path) {
     return NormalizeRelativeHiddenPath(*relativePath);
 }
 
+bool AddRenamedHiddenTargets(HideConfig* config, std::string_view fromRelative,
+                             std::string_view toRelative) {
+    (void)config;
+    (void)fromRelative;
+    (void)toRelative;
+    return false;
+}
+
 // Subtree checks are hot enough that the compiled rule keeps both exact and prefix forms ready,
 // leaving this helper to normalize only the runtime path being tested.
 bool MatchesRelativeHiddenPathList(const CompiledHideRule& rule, std::string_view relativePath,

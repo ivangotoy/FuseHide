@@ -731,6 +731,11 @@ extern "C" int WrappedReplyErr(fuse_req_t req, int err) {
                           "hide-diag rename_migrate skipped=no_node_deleted_hook req=%lu",
                           req ? static_cast<unsigned long>(req->unique) : 0UL);
         }
+        // A hidden target the rename moved (it or an ancestor was renamed) stays hidden at its
+        // new path before the kernel can look the destination up.
+        if (!rename.source.empty() && !rename.destination.empty() &&
+            rename.source != rename.destination)
+            HideTargetsMovedByRename(rename.source, rename.destination);
         if (!reconciled && rename.source != rename.destination) {
             // Unverified parents or unrecognized rename semantics: never
             // promote an inferred path into a trusted inode identity.

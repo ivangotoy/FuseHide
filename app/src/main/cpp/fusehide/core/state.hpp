@@ -618,6 +618,8 @@ HideConfig DefaultHideConfig();
 std::shared_ptr<const HideConfig> CurrentHideConfig();
 std::shared_ptr<const CompiledHideConfig> CurrentCompiledHideConfig();
 void ApplyHideConfig(HideConfig config);
+// A rename of fromPath to toPath (absolute) succeeded: keep hiding the targets it moved.
+void HideTargetsMovedByRename(std::string_view fromPath, std::string_view toPath);
 void ClearRootSnapshotCache();
 void ClearHiddenPathClassificationCache();
 void NotifyUidRulePackageSetChanged(std::string_view reason);

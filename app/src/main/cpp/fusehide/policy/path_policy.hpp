@@ -56,6 +56,11 @@ void CompileHiddenTargetSets(CompiledHideRule& rule);
 std::string CanonicalizeHiddenEntryNameForMatch(std::string_view name);
 std::string CanonicalizeRelativeHiddenPathForMatch(std::string_view path);
 std::optional<std::string> RelativePathForVisibleRoot(std::string_view path);
+// After a rename of fromRelative to toRelative (both relative to the storage root), adds to config
+// the hidden targets the rename moved: every root entry name or relative path at or below
+// fromRelative, at the same place below toRelative. Returns whether config gained a target.
+bool AddRenamedHiddenTargets(HideConfig* config, std::string_view fromRelative,
+                             std::string_view toRelative);
 bool MatchesRelativeHiddenPathList(std::string_view relativePath, bool exactOnly);
 bool IsWildcardRootEntryCandidate(std::string_view name);
 bool IsWildcardRootEntryCandidate(std::string_view name, std::string_view rootPath);
