@@ -18,8 +18,8 @@ public class MediaPackagesTest {
     @Test
     public void systemMediaProviderIsTrusted() {
         assertTrue(MediaPackages.isTrusted(AOSP, ApplicationInfo.FLAG_SYSTEM));
-        assertTrue(MediaPackages.isTrusted(
-                GOOGLE, ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP));
+        assertTrue(
+                MediaPackages.isTrusted(GOOGLE, ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP));
     }
 
     @Test
