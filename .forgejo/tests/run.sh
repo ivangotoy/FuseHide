@@ -160,5 +160,21 @@ check "last versionCode: unreadable release list fails" [ "$rc" != 0 ]
 check "release: versionCode refused when not above the last published" \
     grep -qF '[ "$VC" -gt "$LAST_VC" ] || die' "$CI"
 
+# uninstall.sh (module removal, as root): the hide config snapshot FuseHide saved in MediaProvider's
+# device-protected data goes with the module. Run with /data/ pointed at a scratch tree.
+U="$SCRATCH/uninstall"
+for p in com.android.providers.media.module com.google.android.providers.media.module; do
+    for u in 0 10; do
+        mkdir -p "$U/data/user_de/$u/$p/shared_prefs"
+        for f in hide_config_snapshot.xml hide_config_snapshot.xml.bak other.xml; do : > "$U/data/user_de/$u/$p/shared_prefs/$f"; done
+    done
+done
+check "uninstall: script names /data/user_de" grep -q "/data/user_de/" "$ROOT/template/module/uninstall.sh"
+sed "s|/data/|$U/data/|g" "$ROOT/template/module/uninstall.sh" > "$U/uninstall.sh"
+sh "$U/uninstall.sh"; rc=$?
+check "uninstall: exit 0" [ "$rc" = 0 ]
+check "uninstall: snapshot removed for every user and media package" [ -z "$(find "$U/data" -name "hide_config_snapshot.xml*")" ]
+check "uninstall: other prefs kept" [ "$(find "$U/data" -name other.xml | wc -l)" = 4 ]
+
 echo "passed $PASS failed $FAIL skipped $SKIP"
 [ "$FAIL" = 0 ]
