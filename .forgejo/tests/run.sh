@@ -26,7 +26,8 @@ PW="$(printf 'fixture-%s' 1)"
 # fake workspace for build(): the gradlew stub records what the build sees and leaves a module zip
 make_work() {
     W="$SCRATCH/$1"
-    mkdir -p "$W/home" "$W/out" "$W/template/module"
+    mkdir -p "$W/home" "$W/out" "$W/template/module" "$W/app/src/test/cpp"
+    printf 'echo native-tests >> "$STUB_LOG"\n' > "$W/app/src/test/cpp/run.sh"
     printf '%s\n' "$PROP_TEXT" > "$W/template/module/module.prop"
     cat > "$W/gradlew" <<'EOF'
 #!/bin/sh
@@ -77,6 +78,7 @@ if command -v keytool >/dev/null 2>&1 && make_key; then
     check "build: local.properties and sign dir owner-only during gradle" [ "$(tr '\n' ' ' < "$W/gradle.log.perm")" = "600 700 " ]
     check "build: local.properties names the converted keystore" grep -qx "ANDROID_DEBUG_KEYSTORE=$W/home/sign/debug.keystore" "$W/gradle.log.props"
     check "build: keystore opens as upstream expects (android/androiddebugkey)" grep -qx opened "$W/gradle.log.ks"
+    check "build: native host tests run before gradle" sh -c 'head -n1 "$1" | grep -qx native-tests' _ "$W/gradle.log"
     check "build: gradle runs the unit tests and the release build" grep -qx 'gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease' "$W/gradle.log"
     check "build: sign dir removed after success" [ ! -e "$W/home/sign" ]
     check "build: local.properties removed after success" [ ! -e "$W/local.properties" ]
