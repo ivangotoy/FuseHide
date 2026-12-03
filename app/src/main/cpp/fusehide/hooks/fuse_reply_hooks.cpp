@@ -303,7 +303,7 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
         }
         if (childPath.has_value()) {
             const uint32_t uid = RuntimeState::ReqUid(req);
-            RefuteReusedHiddenMark(e->ino, *childPath);
+            RefuteReusedHiddenMark(e->ino, *childPath, gCurrentLookupParentInode);
             RememberTrackedPathForInode(e->ino, *childPath);
             if (IsVisibleRootPath(*childPath)) {
                 RememberVisibleRootParentInode(e->ino, *childPath, "reply_entry_visible_root");

@@ -83,6 +83,11 @@ bool ShouldFilterTrackedHiddenDirentInode(uint32_t uid, uint64_t childIno, std::
     if (!HiddenPathPolicy::IsTestHiddenUid(uid) || childIno == 0) {
         return false;
     }
+    // A listing record's node may be a new node at a reused address that still carries a dead
+    // node's mark; without NodeDeleted nothing drops that mark first (MarkRefutedByReply).
+    if (!ListingFollowsInodeMarks(gOriginalNodeDeleted.get() != nullptr)) {
+        return false;
+    }
     if (!IsTrackedHiddenSubtreeInode(uid, childIno)) {
         return false;
     }
@@ -99,11 +104,10 @@ bool ShouldFilterDirentForParentPath(uint32_t uid, std::string_view parentPath, 
     }
     // Prefer exact inode matches when a hidden child inode is already known, then fall back to
     // exact path matching for the recovered visible parent directory.
-    const std::string childPath = HiddenPathPolicy::JoinPathComponent(parentPath, name);
-    if (ShouldFilterTrackedHiddenDirentInode(uid, childIno, name) &&
-        !RefuteReusedHiddenMark(childIno, childPath)) {
+    if (ShouldFilterTrackedHiddenDirentInode(uid, childIno, name)) {
         return true;
     }
+    const std::string childPath = HiddenPathPolicy::JoinPathComponent(parentPath, name);
     return HiddenPathPolicy::IsExactHiddenTargetPath(uid, childPath);
 }
 

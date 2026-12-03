@@ -2169,16 +2169,26 @@ void RememberTrackedPathForInode(uint64_t ino, std::string_view path, bool autho
     RememberTrackedPathForInode(CurrentSessionToken(), ino, path, authoritative);
 }
 
-bool RefuteReusedHiddenMark(uint64_t ino, std::string_view path) {
+bool RefuteReusedHiddenMark(uint64_t ino, std::string_view path, uint64_t parentIno) {
     const auto state = CurrentTracking();
     if (ino == 0 || path.empty() || !state)
         return false;
     bool marked = false;
+    bool parentPathVerified = false;
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         marked = state->hiddenSubtreeRules.contains(ino);
+        if (const auto parent = state->inodeToPath.find(parentIno);
+            parent != state->inodeToPath.end() &&
+            state->authoritativePathInodes.contains(parentIno)) {
+            const std::string_view parentPath = parent->second;
+            parentPathVerified = path.size() > parentPath.size() + 1 &&
+                                 path.substr(0, parentPath.size()) == parentPath &&
+                                 path[parentPath.size()] == '/' &&
+                                 path.find('/', parentPath.size() + 1) == std::string_view::npos;
+        }
     }
-    if (!MarkRefutedByReply(gOriginalNodeDeleted.get() != nullptr, marked,
+    if (!MarkRefutedByReply(gOriginalNodeDeleted.get() != nullptr, marked, parentPathVerified,
                             marked && HiddenPathPolicy::IsAnyHiddenSubtreePath(path)))
         return false;
     ForgetTrackedInode(CurrentSessionToken(), ino, "reply_refutes_reused_mark");

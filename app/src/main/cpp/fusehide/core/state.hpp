@@ -751,14 +751,21 @@ void ResetSessionRuleTracking(SessionToken token);
 void ForgetTrackedInode(SessionToken token, uint64_t ino, const char* reason);
 // Whether a MediaProvider reply naming a hidden-marked node id under path refutes the mark.
 // Without the NodeDeleted hook a node id is a reusable address and a mark can outlive its node; a
-// reply naming the id under a path no rule hides shows the mark is stale. With the hook, marks are
-// dropped at node destruction and a reply is not needed (nor trusted) to refute them.
-inline bool MarkRefutedByReply(bool nodeDeletedHooked, bool marked, bool pathHiddenByAnyRule) {
-    return !nodeDeletedHooked && marked && !pathHiddenByAnyRule;
+// reply naming the id under a path no rule hides shows the mark is stale, but only when that path
+// is the reply's parent path verified by MediaProvider (lstat/BuildPath) plus the name: an
+// inferred parent path may itself be stale. With the hook, marks are dropped at node destruction
+// and a reply is not needed (nor trusted) to refute them.
+inline bool MarkRefutedByReply(bool nodeDeletedHooked, bool marked, bool parentPathVerified,
+                               bool pathHiddenByAnyRule) {
+    return !nodeDeletedHooked && marked && parentPathVerified && !pathHiddenByAnyRule;
+}
+// Whether a listing filter may hide a record because of its node's inode mark.
+inline bool ListingFollowsInodeMarks(bool nodeDeletedHooked) {
+    return nodeDeletedHooked;
 }
 // MediaProvider just named node ino under path: drop the node's hidden marks when the reply
 // refutes them (MarkRefutedByReply). Returns whether it did.
-bool RefuteReusedHiddenMark(uint64_t ino, std::string_view path);
+bool RefuteReusedHiddenMark(uint64_t ino, std::string_view path, uint64_t parentIno);
 void ForgetTrackedPathSubtree(SessionToken token, std::string_view prefix, const char* reason);
 void PutPendingReaddirContext(uint64_t unique, const struct PendingReaddirContext& context);
 std::optional<struct PendingReaddirContext> GetPendingReaddirContext(uint64_t unique);
