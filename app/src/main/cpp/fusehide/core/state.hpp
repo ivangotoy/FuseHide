@@ -815,12 +815,13 @@ enum class HiddenNamedTargetKind {
 
 HiddenNamedTargetKind ClassifyHiddenNamedTarget(uint32_t uid, uint64_t parent, const char* name);
 // The errno a rename gets when its source or destination is a hidden target (0: neither is). A
-// hidden source does not exist for the caller. With a visible source stock renameForFuse never
-// answers ENOENT: a hidden destination gets the refusal stock gives a rename into the root folder.
+// hidden source, or a destination inside a hidden subtree, does not exist for the caller. With a
+// visible source stock renameForFuse never answers ENOENT: a destination that is itself a hidden
+// target gets the refusal stock gives a rename into the root folder.
 inline int HiddenRenameErrno(HiddenNamedTargetKind src, HiddenNamedTargetKind dst) {
-    if (src != HiddenNamedTargetKind::None)
+    if (src != HiddenNamedTargetKind::None || dst == HiddenNamedTargetKind::Descendant)
         return ENOENT;
-    return dst != HiddenNamedTargetKind::None ? EPERM : 0;
+    return dst == HiddenNamedTargetKind::Root ? EPERM : 0;
 }
 bool ReplyHiddenNamedTargetError(fuse_req_t req, const char* opName, HiddenNamedTargetKind kind,
                                  int rootErr, int descendantErr);
