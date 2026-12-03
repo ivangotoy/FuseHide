@@ -43,6 +43,25 @@ object PathDebugActions {
         else -> "Unknown"
     }
 
+    /** The runPathCheck mode of a debug intent action, null for an unknown one. */
+    fun intentActionMode(action: String): Int? = when (action) {
+        "stat" -> 0
+        "access" -> 1
+        "list" -> 2
+        "open" -> 3
+        "getcon" -> 4
+        "create" -> 5
+        "mkdir" -> 6
+        "move", "rename" -> 7
+        "rmdir" -> 8
+        "unlink" -> 9
+        else -> null
+    }
+
+    /** Whether a debug intent (any app can send one to the exported activity) may run mode on these paths. */
+    @Suppress("UNUSED_PARAMETER")
+    fun intentMayRun(mode: Int, pathText: String, pathText2: String): Boolean = true
+
     fun runPathCheck(mode: Int, pathText: String, pathText2: String): String {
         val rawPath = PathDebugText.unescapeUnicodeLiterals(pathText) ?: return ""
         val displayPath = PathDebugText.escapeNonAscii(rawPath)

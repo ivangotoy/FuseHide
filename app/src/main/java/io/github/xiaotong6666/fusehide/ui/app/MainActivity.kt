@@ -499,17 +499,11 @@ class MainActivity :
             "Running debug probe path=${PathDebugText.escapeNonAscii(pathText)} path2=${PathDebugText.escapeNonAscii(pathText2)} actions=${actions.joinToString(",")}\n",
         )
         actions.forEach { action ->
-            when (action) {
-                "stat" -> runPathCheck(0)
-                "access" -> runPathCheck(1)
-                "list" -> runPathCheck(2)
-                "open" -> runPathCheck(3)
-                "getcon" -> runPathCheck(4)
-                "create" -> runPathCheck(5)
-                "mkdir" -> runPathCheck(6)
-                "move", "rename" -> runPathCheck(7)
-                "rmdir" -> runPathCheck(8)
-                "unlink" -> runPathCheck(9)
+            val mode = PathDebugActions.intentActionMode(action) ?: return@forEach
+            if (PathDebugActions.intentMayRun(mode, pathText, pathText2)) {
+                runPathCheck(mode)
+            } else {
+                appendOutput("${PathDebugActions.modeLabel(mode)} refused: an intent may only change shared storage\n")
             }
         }
     }
