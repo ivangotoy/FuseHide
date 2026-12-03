@@ -20,7 +20,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.Uri
 import android.os.Bundle
 import androidx.core.content.ContextCompat
 import io.github.xiaotong6666.fusehide.BuildConfig
@@ -44,7 +43,6 @@ object DebugLogSettings {
 
     private const val PREFS_NAME = "settings"
     private const val PREF_ENABLED = "enable_detailed_debug_logging"
-    private val providerUri = Uri.parse("content://${BuildConfig.APPLICATION_ID}.hideconfig")
     private val injectedReceiverRegistered = AtomicBoolean(false)
 
     /** The value last handed to native code in this (injected) process. */
@@ -70,6 +68,7 @@ object DebugLogSettings {
 
     @JvmStatic
     fun refreshInjectedProcesses(context: Context) {
+        HideConfigStore.notifyConfigChanged(context)
         listOf(HideConfigStore.PACKAGE_MEDIA_GOOGLE, HideConfigStore.PACKAGE_MEDIA).forEach { pkg ->
             context.sendBroadcast(Intent(ACTION_REFRESH_DEBUG_LOGGING).setPackage(pkg))
         }
@@ -78,7 +77,7 @@ object DebugLogSettings {
     @JvmStatic
     fun applyFromProvider(context: Context): Boolean {
         val enabled = try {
-            val bundle = context.contentResolver.call(providerUri, METHOD_GET_DEBUG_LOGGING, null, null)
+            val bundle = HideConfigStore.callProvider(context, METHOD_GET_DEBUG_LOGGING)
             if (bundle == null || !bundle.containsKey(KEY_ENABLED)) {
                 LOGGER.w("debug log setting unavailable from provider")
                 return false

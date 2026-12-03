@@ -336,6 +336,20 @@ final class ConfigReloadHelper {
         }
     }
 
+    /**
+     * The app's rules changed in another Android user (content observer on user 0's provider):
+     * re-read them; an unchanged reload token applies nothing.
+     */
+    void requestObservedReload() {
+        mainHandler.removeCallbacks(configRetryRunnable);
+        Request next = new Request(++generation, "observer", null);
+        if (active == null) {
+            dispatch(next);
+        } else if (pending == null) {
+            pending = next;
+        }
+    }
+
     void onSystemStateChanged(String action) {
         if (action == null || configLoadCompleted) return;
         if (Intent.ACTION_USER_UNLOCKED.equals(action) && active != null) {

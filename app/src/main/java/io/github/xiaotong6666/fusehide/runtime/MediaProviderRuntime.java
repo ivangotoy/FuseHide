@@ -22,6 +22,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Handler;
 import android.os.Looper;
+import io.github.xiaotong6666.fusehide.config.CrossUserConfig;
 import io.github.xiaotong6666.fusehide.config.DebugLogSettings;
 import io.github.xiaotong6666.fusehide.config.HideConfig;
 import io.github.xiaotong6666.fusehide.config.HideConfigNativeBridge;
@@ -74,6 +75,31 @@ public final class MediaProviderRuntime {
         });
     }
 
+    // The app's broadcasts reach only its own user; a MediaProvider of another user (a work
+    // profile) follows user 0's provider through a content observer instead.
+    private boolean configObserverRegistered;
+
+    private void observeOtherUserConfig() {
+        if (configObserverRegistered) return;
+        String uri = CrossUserConfig.observedChangeUri(CrossUserConfig.userIdOfUid(android.os.Process.myUid()));
+        if (uri == null) return;
+        try {
+            appContext.getContentResolver().registerContentObserver(
+                    android.net.Uri.parse(uri), false, new android.database.ContentObserver(mainHandler) {
+                        @Override
+                        public void onChange(boolean selfChange) {
+                            if (!started) return;
+                            configReload.requestObservedReload();
+                            new Thread(() -> DebugLogSettings.applyFromProvider(appContext),
+                                    "FuseHide-debug-refresh").start();
+                        }
+                    });
+            configObserverRegistered = true;
+        } catch (Throwable th) {
+            LOGGER.w("observe user 0 config " + uri, th);
+        }
+    }
+
     private void registerStatusReceiver() {
         startAttempts++;
         final Context app = appContext;
@@ -93,6 +119,7 @@ public final class MediaProviderRuntime {
             };
             IntentFilter configFilter = new IntentFilter(HideConfigStore.ACTION_RELOAD_HIDE_CONFIG);
             receivers.register(configReceiver, configFilter, true);
+            observeOtherUserConfig();
 
             BroadcastReceiver queryReceiver = new BroadcastReceiver() {
                 @Override

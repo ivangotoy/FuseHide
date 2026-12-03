@@ -55,7 +55,7 @@ object HideConfigStore {
     private const val SNAPSHOT_PREFS_NAME = "hide_config_snapshot"
     private const val SNAPSHOT_VERSION = 1
     private const val METHOD_GET_HIDE_CONFIG = "get_hide_config"
-    private const val AUTHORITY = "${io.github.xiaotong6666.fusehide.BuildConfig.APPLICATION_ID}.hideconfig"
+    private const val AUTHORITY = CrossUserConfig.AUTHORITY
     private const val KEY_ENABLE_HIDE_ALL_ROOT_ENTRIES = "enable_hide_all_root_entries"
     private const val KEY_HIDE_ALL_ROOT_ENTRIES_EXEMPTIONS = "hide_all_root_entries_exemptions"
     private const val KEY_ENABLE_HIDE_ALL_PUBLIC_ROOT_ENTRIES = "enable_hide_all_public_root_entries"
@@ -70,7 +70,6 @@ object HideConfigStore {
     private const val KEY_SNAPSHOT_VERSION = "snapshot_version"
     private const val REQUEST_TIMEOUT_MS = 3000L
 
-    private val providerUri: Uri = Uri.parse("content://$AUTHORITY")
 
     private fun snapshotContext(context: Context): Context = context.createDeviceProtectedStorageContext()
 
@@ -312,11 +311,29 @@ object HideConfigStore {
     }
 
     @JvmStatic
-    fun loadViaProviderBundle(context: Context): Bundle? = try {
-        context.contentResolver.call(providerUri, METHOD_GET_HIDE_CONFIG, null, null)
-    } catch (t: Throwable) {
-        LOGGER.e("loadViaProvider", t)
-        null
+    fun loadViaProviderBundle(context: Context): Bundle? = callProvider(context, METHOD_GET_HIDE_CONFIG)
+
+    /** Calls the rules provider of this process's user, or of user 0 first in another user. */
+    @JvmStatic
+    fun callProvider(context: Context, method: String): Bundle? {
+        CrossUserConfig.providerAuthorities(CrossUserConfig.userIdOfUid(android.os.Process.myUid())).forEach { authority ->
+            try {
+                context.contentResolver.call(authority, method, null, null)?.let { return it }
+            } catch (t: Throwable) {
+                LOGGER.w("provider $method via $authority", t)
+            }
+        }
+        return null
+    }
+
+    /** Tells a MediaProvider of another Android user that the rules or the debug setting changed. */
+    @JvmStatic
+    fun notifyConfigChanged(context: Context) {
+        try {
+            context.contentResolver.notifyChange(Uri.parse(CrossUserConfig.CHANGE_URI), null)
+        } catch (t: Throwable) {
+            LOGGER.w("notify config change", t)
+        }
     }
 
     @JvmStatic
@@ -426,6 +443,7 @@ object HideConfigStore {
     }
 
     fun sendReloadBroadcast(context: Context, reloadToken: String) {
+        notifyConfigChanged(context)
         listOf(
             PACKAGE_MEDIA_GOOGLE,
             PACKAGE_MEDIA,
