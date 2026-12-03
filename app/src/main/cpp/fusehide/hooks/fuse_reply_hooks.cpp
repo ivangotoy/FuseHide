@@ -326,7 +326,7 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
             }
             const auto uidRule = BorrowHideRuleForUid(uid);
             const auto plan = PlanDirAttrReply(RuleForAnyPackage().get(), uidRule.get(),
-                                               &*childPath, S_ISDIR(e->attr.st_mode));
+                                               &*childPath, S_ISDIR(e->attr.st_mode), false);
             if (plan.uncache) {
                 hiddenParentDirEntryPath = *childPath;
                 if (plan.adjustNlink)
@@ -397,14 +397,13 @@ extern "C" int WrappedReplyAttr(fuse_req_t req, const struct stat* attr, double 
     std::optional<std::string> path;
     if (gInPfGetattr && gPfGetattrIno != 0)
         path = LookupTrackedPathForInode(gPfGetattrIno);
-    // Without a path only a pf_setattr reply is planned, and only when pf_getattr is hooked:
-    // otherwise every getattr reply would look like one.
+    // Outside pf_getattr this is a pf_setattr reply, known as one only while pf_getattr is hooked.
     const bool setattrReply = !gInPfGetattr && gOriginalPfGetattr.get() != nullptr;
-    if (attr != nullptr && S_ISDIR(attr->st_mode) && (path.has_value() || setattrReply)) {
+    if (attr != nullptr && S_ISDIR(attr->st_mode)) {
         const std::shared_ptr<const CompiledHideRule> uidRule =
             gInPfGetattr ? BorrowHideRuleForUid(gPfGetattrUid) : nullptr;
         const auto plan = PlanDirAttrReply(RuleForAnyPackage().get(), uidRule.get(),
-                                           path ? &*path : nullptr, true);
+                                           path ? &*path : nullptr, true, setattrReply);
         if (plan.uncache)
             replyTimeout = 0.0;
         if (plan.adjustNlink) {

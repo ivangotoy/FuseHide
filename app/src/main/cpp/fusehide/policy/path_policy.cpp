@@ -453,11 +453,11 @@ uint32_t DirNlinkWithoutHiddenChildren(const CompiledHideRule& rule, std::string
 }
 
 DirAttrPlan PlanDirAttrReply(const CompiledHideRule* anyRule, const CompiledHideRule* uidRule,
-                             const std::string* path, bool isDirectory) {
+                             const std::string* path, bool isDirectory, bool setattrReply) {
     if (!isDirectory)
         return {false, false};
     if (path == nullptr)
-        return {anyRule != nullptr &&
+        return {setattrReply && anyRule != nullptr &&
                     (anyRule->enableHideAllRootEntries || anyRule->enableHideAllPublicRootEntries ||
                      !anyRule->hiddenRootEntryNames.empty() ||
                      !anyRule->exactHiddenTargetParentRelativePathSet.empty()),

@@ -90,8 +90,10 @@ struct DirAttrPlan {
     bool uncache;
     bool adjustNlink;
 };
+// setattrReply: the reply comes from pf_setattr (pf_getattr is hooked and not running); only such a
+// reply is planned without a path.
 DirAttrPlan PlanDirAttrReply(const CompiledHideRule* anyRule, const CompiledHideRule* uidRule,
-                             const std::string* path, bool isDirectory);
+                             const std::string* path, bool isDirectory, bool setattrReply);
 
 // A tracked path whose cached kernel state must be dropped when the rules change: a hidden
 // subtree path, or a parent whose st_nlink counts a hidden target.

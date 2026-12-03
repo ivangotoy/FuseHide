@@ -52,32 +52,32 @@ TEST(hide_all_root_keeps_only_exempt_directories) {
 TEST(parent_attrs_are_uncached_for_every_uid_and_adjusted_only_for_hidden_uid) {
     const auto rule = Rule();
     const std::string parent = "/storage/emulated/0/Download";
-    const auto hiddenUid = PlanDirAttrReply(&rule, &rule, &parent, true);
+    const auto hiddenUid = PlanDirAttrReply(&rule, &rule, &parent, true, false);
     CHECK(hiddenUid.uncache);
     CHECK(hiddenUid.adjustNlink);
-    const auto otherUid = PlanDirAttrReply(&rule, nullptr, &parent, true);
+    const auto otherUid = PlanDirAttrReply(&rule, nullptr, &parent, true, false);
     CHECK(otherUid.uncache);
     CHECK(!otherUid.adjustNlink);
-    const auto file = PlanDirAttrReply(&rule, &rule, &parent, false);
+    const auto file = PlanDirAttrReply(&rule, &rule, &parent, false, false);
     CHECK(!file.uncache);
     CHECK(!file.adjustNlink);
     const std::string music = "/storage/emulated/0/Music";
-    const auto notParent = PlanDirAttrReply(&rule, &rule, &music, true);
+    const auto notParent = PlanDirAttrReply(&rule, &rule, &music, true, false);
     CHECK(!notParent.uncache);
     CHECK(!notParent.adjustNlink);
     const std::string root = "/storage/emulated/0";
-    CHECK(PlanDirAttrReply(&rule, &rule, &root, true).adjustNlink);
+    CHECK(PlanDirAttrReply(&rule, &rule, &root, true, false).adjustNlink);
 }
 
 TEST(directory_reply_without_known_path_is_uncached) {
     const auto rule = Rule();
-    const auto setattr = PlanDirAttrReply(&rule, nullptr, nullptr, true);
+    const auto setattr = PlanDirAttrReply(&rule, nullptr, nullptr, true, true);
     CHECK(setattr.uncache);
     CHECK(!setattr.adjustNlink);
-    CHECK(!PlanDirAttrReply(&rule, nullptr, nullptr, false).uncache);
+    CHECK(!PlanDirAttrReply(&rule, nullptr, nullptr, false, true).uncache);
     const CompiledHideRule noTargets;
-    CHECK(!PlanDirAttrReply(&noTargets, nullptr, nullptr, true).uncache);
-    CHECK(!PlanDirAttrReply(nullptr, nullptr, nullptr, true).uncache);
+    CHECK(!PlanDirAttrReply(&noTargets, nullptr, nullptr, true, true).uncache);
+    CHECK(!PlanDirAttrReply(nullptr, nullptr, nullptr, true, true).uncache);
 }
 
 TEST(rule_reload_drops_hidden_parents_too) {
@@ -86,4 +86,11 @@ TEST(rule_reload_drops_hidden_parents_too) {
     CHECK(IsHideAffectedPath(rule, "/storage/emulated/0/Download"));
     CHECK(IsHideAffectedPath(rule, "/storage/emulated/0"));
     CHECK(!IsHideAffectedPath(rule, "/storage/emulated/0/Music"));
+}
+
+TEST(pathless_reply_inside_getattr_keeps_its_cache) {
+    const auto rule = Rule();
+    const auto getattr = PlanDirAttrReply(&rule, &rule, nullptr, true, false);
+    CHECK(!getattr.uncache);
+    CHECK(!getattr.adjustNlink);
 }
