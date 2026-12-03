@@ -95,6 +95,13 @@ struct DirAttrPlan {
 DirAttrPlan PlanDirAttrReply(const CompiledHideRule* anyRule, const CompiledHideRule* uidRule,
                              const std::string* path, bool isDirectory, bool setattrReply);
 
+// The path a directory attr reply is about: the getattr's tracked path when known, else (a
+// pf_setattr reply, whose inode the reply hook does not see) the path of the lower lstat() that
+// pf_setattr made right before replying, when it is the same inode (ino, dev).
+std::optional<std::string> DirAttrReplyPath(const std::optional<std::string>& trackedPath,
+                                            const LowerDirStat& lastLstat, uint64_t ino,
+                                            uint64_t dev);
+
 // How a READDIRPLUS record for child path goes out. The kernel stores a record's attrs in the
 // child's inode whatever its attr_valid (fuse_direntplus_link), where any uid's statx with
 // AT_STATX_DONT_SYNC reads them: a hide-affected child is never cached (uncache), and a directory

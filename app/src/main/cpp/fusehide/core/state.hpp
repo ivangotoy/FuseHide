@@ -771,6 +771,14 @@ extern thread_local bool gZeroAttrCacheForCurrentGetattr;
 extern thread_local fuse_req_t gPendingHiddenErrReq;
 extern thread_local uint64_t gPendingHiddenErrReqUnique;
 extern thread_local int gPendingHiddenErrno;
+// The last directory MediaProvider lstat()ed outside pf_getattr on this thread (pf_setattr
+// lstat()s its path right before fuse_reply_attr).
+struct LowerDirStat {
+    std::string path;
+    uint64_t ino = 0;
+    uint64_t dev = 0;
+};
+extern thread_local LowerDirStat gLastLowerDirLstat;
 struct PendingReaddirContext {
     uint32_t uid = 0;
     uint64_t ino = 0;

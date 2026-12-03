@@ -397,16 +397,22 @@ extern "C" int WrappedReplyAttr(fuse_req_t req, const struct stat* attr, double 
     }
     // A parent of a hidden target: never cache its attrs (the kernel shares them across uids),
     // and drop the hidden subdirectories from st_nlink for a uid they are hidden from. Outside
-    // pf_getattr this is a pf_setattr reply, whose inode is unknown here.
+    // pf_getattr this is a pf_setattr reply, whose inode is unknown here: its path is the one
+    // pf_setattr lstat()ed just before replying, when that is the same inode.
     struct stat patchedAttr{};
     std::optional<std::string> path;
     if (gInPfGetattr && gPfGetattrIno != 0)
         path = LookupTrackedPathForInode(gPfGetattrIno);
     // Outside pf_getattr this is a pf_setattr reply, known as one only while pf_getattr is hooked.
     const bool setattrReply = !gInPfGetattr && gOriginalPfGetattr.get() != nullptr;
+    if (setattrReply && attr != nullptr && S_ISDIR(attr->st_mode))
+        path = DirAttrReplyPath(path, gLastLowerDirLstat, static_cast<uint64_t>(attr->st_ino),
+                                static_cast<uint64_t>(attr->st_dev));
+    gLastLowerDirLstat = {};
     if (attr != nullptr && S_ISDIR(attr->st_mode)) {
         const std::shared_ptr<const CompiledHideRule> uidRule =
-            gInPfGetattr ? BorrowHideRuleForUid(gPfGetattrUid) : nullptr;
+            gInPfGetattr ? BorrowHideRuleForUid(gPfGetattrUid)
+                         : (setattrReply ? BorrowHideRuleForUid(ReqUid(req)) : nullptr);
         const auto plan = PlanDirAttrReply(RuleForAnyPackage().get(), uidRule.get(),
                                            path ? &*path : nullptr, true, setattrReply);
         if (plan.uncache)

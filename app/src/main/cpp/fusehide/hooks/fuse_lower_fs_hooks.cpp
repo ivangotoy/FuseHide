@@ -102,6 +102,12 @@ extern "C" int WrappedLstat(const char* path, struct stat* st) {
                 TrackHiddenSubtreeInode(gPfGetattrUid, gPfGetattrIno);
             }
         }
+        if (ret == 0 && !gInPfGetattr && st != nullptr && S_ISDIR(st->st_mode)) {
+            // pf_setattr lstat()s the directory right before fuse_reply_attr
+            gLastLowerDirLstat.path.assign(pathView);
+            gLastLowerDirLstat.ino = static_cast<uint64_t>(st->st_ino);
+            gLastLowerDirLstat.dev = static_cast<uint64_t>(st->st_dev);
+        }
         return ret;
     }
     errno = ENOSYS;

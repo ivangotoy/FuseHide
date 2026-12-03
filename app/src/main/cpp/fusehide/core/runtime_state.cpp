@@ -90,6 +90,7 @@ thread_local fuse_req_t gPendingHiddenErrReq = nullptr;
 thread_local uint64_t gPendingHiddenErrReqUnique = 0;
 thread_local SessionToken gPendingHiddenErrToken;
 thread_local int gPendingHiddenErrno = 0;
+thread_local LowerDirStat gLastLowerDirLstat;
 thread_local uint64_t gCurrentReaddirReqUnique = 0;
 
 namespace ReplyErrorBridge {

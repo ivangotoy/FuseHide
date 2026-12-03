@@ -472,6 +472,15 @@ bool IsHideAffectedPath(const CompiledHideRule& rule, std::string_view path) {
            IsParentOfExactHiddenTargetPathForRule(rule, path);
 }
 
+std::optional<std::string> DirAttrReplyPath(const std::optional<std::string>& trackedPath,
+                                            const LowerDirStat& lastLstat, uint64_t ino,
+                                            uint64_t dev) {
+    (void)lastLstat;
+    (void)ino;
+    (void)dev;
+    return trackedPath;
+}
+
 DirentplusRecordPlan PlanDirentplusRecord(const CompiledHideRule* anyRule,
                                           const CompiledHideRule* uidRule, const std::string& path,
                                           bool isDirectory) {
