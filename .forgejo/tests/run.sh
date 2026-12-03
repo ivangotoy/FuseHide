@@ -77,7 +77,7 @@ if command -v keytool >/dev/null 2>&1 && make_key; then
     check "build: local.properties and sign dir owner-only during gradle" [ "$(tr '\n' ' ' < "$W/gradle.log.perm")" = "600 700 " ]
     check "build: local.properties names the converted keystore" grep -qx "ANDROID_DEBUG_KEYSTORE=$W/home/sign/debug.keystore" "$W/gradle.log.props"
     check "build: keystore opens as upstream expects (android/androiddebugkey)" grep -qx opened "$W/gradle.log.ks"
-    check "build: gradle runs the unit tests and the release build" grep -qx 'gradlew --no-daemon :app:testReleaseUnitTest :app:assembleRelease' "$W/gradle.log"
+    check "build: gradle runs the unit tests and the release build" grep -qx 'gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease' "$W/gradle.log"
     check "build: sign dir removed after success" [ ! -e "$W/home/sign" ]
     check "build: local.properties removed after success" [ ! -e "$W/local.properties" ]
     check "build: secrets not in the build log" sh -c '! grep -qF "$2" "$1"' _ "$W/build.out" "$PW"
