@@ -24,11 +24,15 @@ struct FilteredDirentMatch {
 };
 
 // The FUSE nodeid a listing record names (0 when the record carries none). record points at a
-// fuse_direntplus (plus) or a fuse_dirent.
+// fuse_direntplus (plus) or a fuse_dirent. fuse_dirent.ino is the lower st_ino (libfuse
+// fuse_add_direntry_plus) or FUSE_UNKNOWN_INO (MediaProvider's plain readdir), never a nodeid;
+// a READDIRPLUS record carries the nodeid at the start of its fuse_entry_out.
 inline uint64_t ListingRecordNodeId(const char* record, bool plus) {
-    const auto* dirent =
-        reinterpret_cast<const fuse_dirent*>(plus ? record + kFuseEntryOutWireSize : record);
-    return dirent->ino;
+    if (!plus)
+        return 0;
+    uint64_t nodeId = 0;
+    std::memcpy(&nodeId, record, sizeof(nodeId));
+    return nodeId;
 }
 
 class DirentFilter final {
