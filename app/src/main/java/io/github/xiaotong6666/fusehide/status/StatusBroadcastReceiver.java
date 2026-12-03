@@ -24,6 +24,7 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.Process;
 import io.github.xiaotong6666.fusehide.config.HideConfigNativeBridge;
+import io.github.xiaotong6666.fusehide.config.MediaPackages;
 import io.github.xiaotong6666.fusehide.util.Logger;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -36,8 +37,6 @@ public final class StatusBroadcastReceiver extends BroadcastReceiver {
     private static final String EXTRA_STATUS_QUERY_TOKEN = APP_PACKAGE + ".extra.STATUS_QUERY_TOKEN";
     private static final String EXTRA_BACKEND = APP_PACKAGE + ".extra.BACKEND";
     private static final String EXTRA_RUNTIME_CAPABILITIES = APP_PACKAGE + ".extra.RUNTIME_CAPABILITIES";
-    private static final String PACKAGE_MEDIA = "com.android.providers.media.module";
-    private static final String PACKAGE_MEDIA_GOOGLE = "com.google.android.providers.media.module";
 
     public interface HookStatusCallback {
         String getActiveStatusCheckToken();
@@ -84,7 +83,7 @@ public final class StatusBroadcastReceiver extends BroadcastReceiver {
         if (mode == 0) {
             handleGetStatus(intent);
         } else {
-            handleSetStatus(intent);
+            handleSetStatus(context, intent);
         }
     }
 
@@ -150,7 +149,7 @@ public final class StatusBroadcastReceiver extends BroadcastReceiver {
         }
     }
 
-    private void handleSetStatus(Intent intent) {
+    private void handleSetStatus(Context context, Intent intent) {
         try {
             LOGGER.d("recv status " + intent);
             if (hookStatusCallback == null) {
@@ -169,7 +168,7 @@ public final class StatusBroadcastReceiver extends BroadcastReceiver {
                 return;
             }
             String creatorPackage = pendingIntent.getCreatorPackage();
-            if (!PACKAGE_MEDIA.equals(creatorPackage) && !PACKAGE_MEDIA_GOOGLE.equals(creatorPackage)) {
+            if (!MediaPackages.isTrusted(context.getPackageManager(), creatorPackage)) {
                 LOGGER.e("invalid status pkg " + creatorPackage);
                 return;
             }

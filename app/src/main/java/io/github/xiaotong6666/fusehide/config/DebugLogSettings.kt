@@ -69,7 +69,7 @@ object DebugLogSettings {
     @JvmStatic
     fun refreshInjectedProcesses(context: Context) {
         HideConfigStore.notifyConfigChanged(context)
-        listOf(HideConfigStore.PACKAGE_MEDIA_GOOGLE, HideConfigStore.PACKAGE_MEDIA).forEach { pkg ->
+        MediaPackages.broadcastTargets(context.packageManager).forEach { pkg ->
             context.sendBroadcast(Intent(ACTION_REFRESH_DEBUG_LOGGING).setPackage(pkg))
         }
     }

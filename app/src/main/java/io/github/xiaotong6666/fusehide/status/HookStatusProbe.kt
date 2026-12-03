@@ -23,6 +23,7 @@ import android.os.Binder
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import io.github.xiaotong6666.fusehide.config.MediaPackages
 import io.github.xiaotong6666.fusehide.util.Logger
 import java.lang.ref.WeakReference
 
@@ -53,7 +54,7 @@ class HookStatusProbe(
         intent.extras?.putBinder("EXTRA_BINDER", binder)
         intent.putExtra(EXTRA_STATUS_QUERY_TOKEN, requestToken)
 
-        MEDIA_PROVIDER_PACKAGES.forEach { packageName ->
+        MediaPackages.broadcastTargets(appContext.packageManager).forEach { packageName ->
             intent.setPackage(packageName)
             LOGGER.d("send GET_STATUS to ${intent.`package`}")
             appContext.sendBroadcast(intent)
@@ -68,11 +69,6 @@ class HookStatusProbe(
         private const val ACTION_GET_STATUS = "$APP_PACKAGE.GET_STATUS"
         const val EXTRA_STATUS_QUERY_TOKEN = "$APP_PACKAGE.extra.STATUS_QUERY_TOKEN"
         private const val TIMEOUT_MS = 2000L
-
-        val MEDIA_PROVIDER_PACKAGES = listOf(
-            "com.google.android.providers.media.module",
-            "com.android.providers.media.module",
-        )
 
         fun registerReceiverFlags(): Int = ContextCompat.RECEIVER_EXPORTED
     }

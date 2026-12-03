@@ -26,11 +26,6 @@ import io.github.xiaotong6666.fusehide.util.Logger
 
 private val LOGGER = Logger("Config")
 
-private val allowedConfigRequestPackages = setOf(
-    HideConfigStore.PACKAGE_MEDIA,
-    HideConfigStore.PACKAGE_MEDIA_GOOGLE,
-)
-
 @Suppress("DEPRECATION")
 private fun Intent.getReplyPendingIntent(): PendingIntent? = if (Build.VERSION.SDK_INT >= 33) {
     getParcelableExtra(HideConfigStore.EXTRA_REPLY_PENDING_INTENT, PendingIntent::class.java)
@@ -80,7 +75,7 @@ class HideConfigRequestReceiver : BroadcastReceiver() {
             return false
         }
         val creatorPackage = replyPendingIntent.creatorPackage ?: return false
-        if (creatorPackage !in allowedConfigRequestPackages) {
+        if (!MediaPackages.isTrusted(context.packageManager, creatorPackage)) {
             return false
         }
         return creatorPackage in context.packageManager.getPackagesForUid(replyPendingIntent.creatorUid).orEmpty()

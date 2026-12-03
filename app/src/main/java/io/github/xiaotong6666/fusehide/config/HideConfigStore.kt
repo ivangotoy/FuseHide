@@ -443,10 +443,7 @@ object HideConfigStore {
 
     fun sendReloadBroadcast(context: Context, reloadToken: String) {
         notifyConfigChanged(context)
-        listOf(
-            PACKAGE_MEDIA_GOOGLE,
-            PACKAGE_MEDIA,
-        ).forEach { packageName ->
+        MediaPackages.broadcastTargets(context.packageManager).forEach { packageName ->
             context.sendBroadcast(
                 android.content.Intent(ACTION_RELOAD_HIDE_CONFIG)
                     .setPackage(packageName)
@@ -456,10 +453,7 @@ object HideConfigStore {
     }
 
     fun sendAppliedConfigQueryBroadcast(context: Context, queryToken: String) {
-        listOf(
-            PACKAGE_MEDIA_GOOGLE,
-            PACKAGE_MEDIA,
-        ).forEach { packageName ->
+        MediaPackages.broadcastTargets(context.packageManager).forEach { packageName ->
             context.sendBroadcast(
                 android.content.Intent(ACTION_GET_APPLIED_HIDE_CONFIG)
                     .setPackage(packageName)

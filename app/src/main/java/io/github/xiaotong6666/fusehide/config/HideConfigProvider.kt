@@ -23,12 +23,6 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 
-private val allowedCallerPackages = setOf(
-    HideConfigStore.APP_PACKAGE,
-    HideConfigStore.PACKAGE_MEDIA,
-    HideConfigStore.PACKAGE_MEDIA_GOOGLE,
-)
-
 class HideConfigProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
@@ -58,8 +52,9 @@ class HideConfigProvider : ContentProvider() {
         if (callingUid == android.os.Process.myUid()) {
             return true
         }
-        val packages = appContext.packageManager.getPackagesForUid(callingUid).orEmpty()
-        return packages.any { it in allowedCallerPackages }
+        val packageManager = appContext.packageManager
+        val packages = packageManager.getPackagesForUid(callingUid).orEmpty()
+        return packages.any { it == HideConfigStore.APP_PACKAGE || MediaPackages.isTrusted(packageManager, it) }
     }
 
     override fun query(
