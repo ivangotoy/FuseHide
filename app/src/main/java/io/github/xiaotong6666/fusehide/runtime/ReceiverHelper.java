@@ -30,17 +30,23 @@ final class ReceiverHelper {
     private static final Logger LOGGER = new Logger("Runtime");
 
     private final Context context;
+    private final int sdkInt;
     private final List<BroadcastReceiver> registered = new ArrayList<>();
 
     ReceiverHelper(Context context) {
+        this(context, Build.VERSION.SDK_INT);
+    }
+
+    ReceiverHelper(Context context, int sdkInt) {
         this.context = context;
+        this.sdkInt = sdkInt;
     }
 
     void register(BroadcastReceiver receiver, IntentFilter filter, boolean exported) {
         // Track the attempt before entering Android: registration may throw after
         // the local receiver dispatcher has already been allocated.
         registered.add(receiver);
-        if (Build.VERSION.SDK_INT >= 33) {
+        if (sdkInt >= 33) {
             context.registerReceiver(
                     receiver, filter, exported ? Context.RECEIVER_EXPORTED : Context.RECEIVER_NOT_EXPORTED);
         } else {
