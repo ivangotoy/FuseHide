@@ -80,6 +80,9 @@ thread_local uint64_t gPfGetattrIno = 0;
 thread_local uint64_t gPfReaddirIno = 0;
 thread_local uint64_t gCurrentLookupParentInode = 0;
 thread_local std::string_view gCurrentLookupName;
+thread_local fuse_req_t gRemapRequestReq = nullptr;
+thread_local RemapTarget gRemapRequestTargets[2];
+thread_local size_t gRemapRequestTargetCount = 0;
 thread_local bool gTrackRootHiddenLookup = false;
 thread_local bool gTrackHiddenSubtreeLookup = false;
 thread_local bool gZeroAttrCacheForCurrentGetattr = false;
@@ -1717,6 +1720,7 @@ void ArmHiddenErrorRemap(fuse_req_t req, int err, const char* opName) {
         if (const auto tracking = CurrentTracking()) {
             std::lock_guard<std::mutex> lock(tracking->mutex);
             UidErrRemapState& state = tracking->uidErrRemap[uid];
+            state.armed = {};
             state.baselineErr = err;
             state.expiresAt = std::chrono::steady_clock::now() + std::chrono::seconds(2);
             state.pendingCount = std::min<uint32_t>(state.pendingCount + 1, 8);
@@ -1740,9 +1744,34 @@ void ArmHiddenCreateLeakRemap(fuse_req_t req, const char* opName) {
         state.baselineErr = EPERM;
         state.expiresAt = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         state.pendingCount = std::min<uint32_t>(state.pendingCount + 1, 8);
+        // armed from fuse_reply_entry of a lookup: this thread still holds its parent and name
+        state.armed = {gInPfLookup ? gCurrentLookupParentInode : 0,
+                       gInPfLookup ? std::string(gCurrentLookupName) : std::string()};
     }
     DebugLogPrint(4, "Runtime", "%s arm create leak remap uid=%u baseline=%d", opName,
                   static_cast<unsigned>(uid), EPERM);
+}
+
+ScopedRemapRequestTarget::ScopedRemapRequestTarget(fuse_req_t req, uint64_t parent,
+                                                   const char* name, uint64_t parent2,
+                                                   const char* name2)
+    : previousReq_(gRemapRequestReq), previousCount_(gRemapRequestTargetCount) {
+    previous_[0] = std::move(gRemapRequestTargets[0]);
+    previous_[1] = std::move(gRemapRequestTargets[1]);
+    size_t count = 0;
+    if (name != nullptr && name[0] != '\0')
+        gRemapRequestTargets[count++] = {parent, name};
+    if (name2 != nullptr && name2[0] != '\0')
+        gRemapRequestTargets[count++] = {parent2, name2};
+    gRemapRequestReq = req;
+    gRemapRequestTargetCount = count;
+}
+
+ScopedRemapRequestTarget::~ScopedRemapRequestTarget() {
+    gRemapRequestTargets[0] = std::move(previous_[0]);
+    gRemapRequestTargets[1] = std::move(previous_[1]);
+    gRemapRequestReq = previousReq_;
+    gRemapRequestTargetCount = previousCount_;
 }
 
 int MaybeRewriteHiddenLeakErrno(fuse_req_t req, int err, const char* caller) {
@@ -1782,8 +1811,10 @@ int MaybeRewriteHiddenLeakErrno(fuse_req_t req, int err, const char* caller) {
             const auto it = tracking->uidErrRemap.find(uid);
             if (it != tracking->uidErrRemap.end()) {
                 bool erase = false;
-                uidBaselineErr =
-                    ConsumeUidErrRemap(it->second, std::chrono::steady_clock::now(), &erase);
+                const bool known = gRemapRequestReq == req && gRemapRequestTargetCount > 0;
+                uidBaselineErr = ConsumeUidErrRemap(it->second, std::chrono::steady_clock::now(),
+                                                    gRemapRequestTargets,
+                                                    known ? gRemapRequestTargetCount : 0, &erase);
                 if (erase) {
                     tracking->uidErrRemap.erase(it);
                 }

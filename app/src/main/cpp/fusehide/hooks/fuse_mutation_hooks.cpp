@@ -58,6 +58,7 @@ extern "C" void WrappedPfMkdir(fuse_req_t req, uint64_t parent, const char* name
     if (ReplyHiddenNamedTargetError(req, "pf_mkdir", kind, EACCES, ENOENT)) {
         return;
     }
+    const ScopedRemapRequestTarget remapTarget(req, parent, name);
     const auto fn = gOriginalPfMkdir.get();
     if (fn) {
         ScopedCreateUid scopedUid(uid);
@@ -84,6 +85,7 @@ extern "C" void WrappedPfMknod(fuse_req_t req, uint64_t parent, const char* name
     if (ReplyHiddenNamedTargetError(req, "pf_mknod", kind, EPERM, ENOENT)) {
         return;
     }
+    const ScopedRemapRequestTarget remapTarget(req, parent, name);
     const auto fn = gOriginalPfMknod.get();
     if (fn) {
         ScopedCreateUid scopedUid(uid);
@@ -111,6 +113,7 @@ extern "C" void WrappedPfUnlink(fuse_req_t req, uint64_t parent, const char* nam
     if (ResolveVisibleParentPath(parent, &parentPath) && IsVisibleRootPath(parentPath)) {
         TrackPendingRootSnapshotMutation(req, "pf_unlink");
     }
+    const ScopedRemapRequestTarget remapTarget(req, parent, name);
     const auto fn = gOriginalPfUnlink.get();
     if (fn) {
         fn(req, parent, name);
@@ -131,6 +134,7 @@ extern "C" void WrappedPfRmdir(fuse_req_t req, uint64_t parent, const char* name
     if (ResolveVisibleParentPath(parent, &parentPath) && IsVisibleRootPath(parentPath)) {
         TrackPendingRootSnapshotMutation(req, "pf_rmdir");
     }
+    const ScopedRemapRequestTarget remapTarget(req, parent, name);
     const auto fn = gOriginalPfRmdir.get();
     if (fn) {
         fn(req, parent, name);
@@ -181,6 +185,7 @@ extern "C" void WrappedPfRename(fuse_req_t req, uint64_t parent, const char* nam
     if (touchesRoot) {
         TrackPendingRootSnapshotMutation(req, "pf_rename");
     }
+    const ScopedRemapRequestTarget remapTarget(req, parent, name, new_parent, new_name);
     const auto fn = gOriginalPfRename.get();
     if (fn) {
         RenameTracking tracking;
@@ -230,6 +235,7 @@ extern "C" void WrappedPfCreate(fuse_req_t req, uint64_t parent, const char* nam
     if (ReplyHiddenNamedTargetError(req, "pf_create", kind, EPERM, ENOENT)) {
         return;
     }
+    const ScopedRemapRequestTarget remapTarget(req, parent, name);
     const auto fn = gOriginalPfCreate.get();
     if (fn) {
         ScopedCreateUid scopedUid(uid);

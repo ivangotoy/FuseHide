@@ -44,6 +44,7 @@
 #include <utility>
 #include <vector>
 
+#include "fusehide/core/uid_errno_remap.hpp"
 #include "fusehide/hooks/hook_abi.hpp"
 #include "fusehide/logging.hpp"
 #include "fusehide/native_hook_api.hpp"
@@ -800,6 +801,21 @@ bool ReplyHiddenNamedTargetError(fuse_req_t req, const char* opName, HiddenNamed
                                  int rootErr, int descendantErr);
 void ArmHiddenErrorRemap(fuse_req_t req, int err, const char* opName);
 int MaybeRewriteHiddenLeakErrno(fuse_req_t req, int err, const char* caller);
+// Names the target(s) of the named FUSE operation being run on this thread, so the per-uid errno
+// remap can tell its reply apart from a reply about the hidden name that armed it.
+class ScopedRemapRequestTarget {
+   public:
+    ScopedRemapRequestTarget(fuse_req_t req, uint64_t parent, const char* name,
+                             uint64_t parent2 = 0, const char* name2 = nullptr);
+    ~ScopedRemapRequestTarget();
+    ScopedRemapRequestTarget(const ScopedRemapRequestTarget&) = delete;
+    ScopedRemapRequestTarget& operator=(const ScopedRemapRequestTarget&) = delete;
+
+   private:
+    fuse_req_t previousReq_;
+    size_t previousCount_;
+    RemapTarget previous_[2];
+};
 void ArmHiddenCreateLeakRemap(fuse_req_t req, const char* opName);
 void ClearPendingRootSnapshotMutations();
 void ClearPendingRootSnapshotMutations(SessionToken token);
