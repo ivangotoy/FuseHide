@@ -394,10 +394,13 @@ extern "C" int WrappedReplyAttr(fuse_req_t req, const struct stat* attr, double 
     // and drop the hidden subdirectories from st_nlink for a uid they are hidden from. Outside
     // pf_getattr this is a pf_setattr reply, whose inode is unknown here.
     struct stat patchedAttr {};
-    if (attr != nullptr && S_ISDIR(attr->st_mode)) {
-        std::optional<std::string> path;
-        if (gInPfGetattr && gPfGetattrIno != 0)
-            path = LookupTrackedPathForInode(gPfGetattrIno);
+    std::optional<std::string> path;
+    if (gInPfGetattr && gPfGetattrIno != 0)
+        path = LookupTrackedPathForInode(gPfGetattrIno);
+    // Without a path only a pf_setattr reply is planned, and only when pf_getattr is hooked:
+    // otherwise every getattr reply would look like one.
+    const bool setattrReply = !gInPfGetattr && gOriginalPfGetattr.get() != nullptr;
+    if (attr != nullptr && S_ISDIR(attr->st_mode) && (path.has_value() || setattrReply)) {
         const std::shared_ptr<const CompiledHideRule> uidRule =
             gInPfGetattr ? BorrowHideRuleForUid(gPfGetattrUid) : nullptr;
         const auto plan = PlanDirAttrReply(RuleForAnyPackage().get(), uidRule.get(),

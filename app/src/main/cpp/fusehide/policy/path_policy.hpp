@@ -81,9 +81,9 @@ uint32_t DirNlinkWithoutHiddenChildren(const CompiledHideRule& rule, std::string
 
 // How an attr reply for a directory must go out. The kernel caches attrs per inode for every uid,
 // so a parent of any rule's hidden target is never cached (uncache), and its st_nlink is reduced
-// only for a uid whose own rule hides the target (adjustNlink). A directory whose path is not known
-// (pf_setattr replies, untracked inodes) is never cached either while any rule hides something, so
-// the next stat comes through pf_getattr. anyRule is the union of all rules, uidRule the caller's rule; either may be null.
+// only for a uid whose own rule hides the target (adjustNlink). A directory reply whose path is not known
+// (path null: a pf_setattr reply) is never cached either while any rule hides something, so the
+// next stat comes through pf_getattr. anyRule is the union of all rules, uidRule the caller's rule; either may be null.
 struct DirAttrPlan {
     bool uncache;
     bool adjustNlink;
