@@ -81,7 +81,7 @@ void UpdateActiveReaddirPath(uint64_t reqUnique, std::string_view path) {
     if (ino != 0) {
         RememberTrackedPathForInode(ino, path, true);
         if (IsVisibleRootPath(path)) {
-            RememberVisibleRootParentInode(ino, "readdir_path");
+            RememberVisibleRootParentInode(ino, path, "readdir_path");
         }
     }
 
@@ -192,8 +192,9 @@ std::optional<std::string> InferVisibleRootPathFromLookup(uint64_t parent, std::
     return std::nullopt;
 }
 
-void RememberVisibleRootParentInode(uint64_t parent, const char* reason) {
-    if (parent == 0) {
+void RememberVisibleRootParentInode(uint64_t parent, std::string_view rootPath,
+                                    const char* reason) {
+    if (parent == 0 || !MayClaimSessionRoot(rootPath, OwnAndroidUserId())) {
         return;
     }
     RememberRootParentInode(parent, reason);

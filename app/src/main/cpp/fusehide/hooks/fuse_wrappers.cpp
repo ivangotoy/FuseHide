@@ -102,7 +102,7 @@ extern "C" void WrappedPfLookup(fuse_req_t req, uint64_t parent, const char* nam
     std::string parentPath;
     if (name != nullptr && parent != 0 && ResolveVisibleParentPath(parent, &parentPath) &&
         IsVisibleRootPath(parentPath) && HiddenPathPolicy::IsHiddenRootEntryName(uid, name)) {
-        RememberVisibleRootParentInode(parent, "lookup_parent_path");
+        RememberVisibleRootParentInode(parent, parentPath, "lookup_parent_path");
     }
     gInPfLookup = true;
     gCurrentLookupUid = uid;

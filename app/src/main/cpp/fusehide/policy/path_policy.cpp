@@ -43,11 +43,48 @@ bool IsHexGroups(std::string_view value, std::initializer_list<size_t> groups) {
 
 }  // namespace
 
+std::optional<uint32_t> AndroidUserIdFromName(std::string_view name) {
+    // UserHandle ids: decimal, no sign, no leading zero (UserManager caps them near 21474).
+    if (name.empty() || name.size() > 6 || (name.size() > 1 && name[0] == '0'))
+        return std::nullopt;
+    uint32_t value = 0;
+    for (const char ch : name) {
+        if (ch < '0' || ch > '9')
+            return std::nullopt;
+        value = value * 10 + static_cast<uint32_t>(ch - '0');
+    }
+    return value;
+}
+
+std::optional<uint32_t> EmulatedUserIdForRoot(std::string_view root) {
+    constexpr std::string_view prefix = "/storage/emulated/";
+    if (!root.starts_with(prefix))
+        return std::nullopt;
+    return AndroidUserIdFromName(root.substr(prefix.size()));
+}
+
+bool IsEmulatedUserRoot(std::string_view root) {
+    return EmulatedUserIdForRoot(root).has_value();
+}
+
+std::string EmulatedRootForUser(uint32_t userId) {
+    return "/storage/emulated/" + std::to_string(userId);
+}
+
+bool MayClaimSessionRoot(std::string_view rootPath, uint32_t ownUserId) {
+    const auto user = EmulatedUserIdForRoot(rootPath);
+    return !user || *user == ownUserId;
+}
+
 std::optional<std::string_view> VisibleStorageRootForPath(std::string_view path) {
-    constexpr std::string_view primary = "/storage/emulated/0";
-    if (path == primary ||
-        (path.size() > primary.size() && path.starts_with(primary) && path[primary.size()] == '/'))
-        return primary;
+    // Every Android user's emulated tree: /storage/emulated/<user> (one FUSE daemon per user).
+    constexpr std::string_view emulated = "/storage/emulated/";
+    if (path.starts_with(emulated)) {
+        const size_t nameEnd = std::min(path.find('/', emulated.size()), path.size());
+        if (AndroidUserIdFromName(path.substr(emulated.size(), nameEnd - emulated.size())))
+            return path.substr(0, nameEnd);
+        return std::nullopt;
+    }
 
     // Public volumes mount at /storage/<fsUuid>: XXXX-XXXX (vfat, exFAT), a 16-digit serial
     // (NTFS) or a full 8-4-4-4-12 UUID (ext4, f2fs). Only those hex-and-dash shapes count.
@@ -223,7 +260,7 @@ bool MatchesRelativeHiddenPathList(std::string_view relativePath, bool exactOnly
 }
 
 bool HideAllForStorageRoot(const CompiledHideRule& rule, std::string_view rootPath) {
-    return rootPath == kVisibleStorageRoots[0] ? rule.enableHideAllRootEntries
+    return IsEmulatedUserRoot(rootPath) ? rule.enableHideAllRootEntries
                                                : rule.enableHideAllPublicRootEntries;
 }
 
@@ -235,7 +272,7 @@ bool IsWildcardRootEntryCandidate(const CompiledHideRule& rule, std::string_view
     if (name.find('/') != std::string_view::npos) {
         return false;
     }
-    const auto& exemptions = rootPath == kVisibleStorageRoots[0]
+    const auto& exemptions = IsEmulatedUserRoot(rootPath)
                                  ? rule.hideAllRootEntriesExemptionSet
                                  : rule.hideAllPublicRootEntriesExemptionSet;
     return exemptions.find(CanonicalizeHiddenEntryNameForMatch(name)) == exemptions.end();

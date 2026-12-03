@@ -107,8 +107,10 @@ namespace fusehide {
 
 inline constexpr const char* kTargetLibrary = "libfuse_jni.so";
 inline constexpr std::string_view kVisibleStorageRoots[] = {"/storage/emulated/0"};
-// Public FUSE volumes have per-volume roots, e.g. /storage/0000-0000.
+// Visible roots: each user's /storage/emulated/<user>, and public volumes, e.g. /storage/0000-0000.
 std::optional<std::string_view> VisibleStorageRootForPath(std::string_view path);
+// The Android user this (MediaProvider) process serves: getuid() / 100000, as FuseDaemon's MY_USER_ID.
+uint32_t OwnAndroidUserId();
 // Optional stress mode: when enabled, treat every first-level entry under kVisibleStorageRoots
 // as hidden for test UIDs. Keep disabled by default to avoid breaking normal app behavior.
 inline constexpr bool kEnableHideAllRootEntries = false;

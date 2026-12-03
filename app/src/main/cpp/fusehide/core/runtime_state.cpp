@@ -979,7 +979,7 @@ void RegisterSessionRootPath(SessionToken token, std::string_view sourcePath) {
         return;
     }
     const bool publicRoot =
-        VisibleStorageRootForPath(rootPath).has_value() && rootPath != kVisibleStorageRoots[0];
+        VisibleStorageRootForPath(rootPath).has_value() && !IsEmulatedUserRoot(rootPath);
     bool refresh = false;
     {
         std::lock_guard<std::mutex> lock(state->mutex);
@@ -1860,6 +1860,11 @@ extern "C" bool WrappedShouldNotCache(void* fuse, AbiStringParam pathArg) {
     }
     const auto fn = gOriginalShouldNotCache.get();
     return fn ? fn(fuse, pathArg) : false;
+}
+
+uint32_t OwnAndroidUserId() {
+    static const uint32_t userId = static_cast<uint32_t>(getuid()) / 100000u;
+    return userId;
 }
 
 uint64_t CurrentRootParentInode() {

@@ -37,6 +37,14 @@ class HiddenPathPolicy final {
                                              bool requireParentMatch);
 };
 
+// Android user id from a /storage/emulated/<user> name, and the emulated root of a user.
+std::optional<uint32_t> AndroidUserIdFromName(std::string_view name);
+std::optional<uint32_t> EmulatedUserIdForRoot(std::string_view root);
+bool IsEmulatedUserRoot(std::string_view root);
+std::string EmulatedRootForUser(uint32_t userId);
+// A session's single root-parent slot may be claimed by a public root or by the emulated root of
+// the daemon's own user, never by another user's /storage/emulated/<n> seen through it.
+bool MayClaimSessionRoot(std::string_view rootPath, uint32_t ownUserId);
 std::string NormalizeRelativeHiddenPath(std::string_view path);
 void CompileHiddenTargetSets(CompiledHideRule& rule);
 std::string CanonicalizeHiddenEntryNameForMatch(std::string_view name);
@@ -46,6 +54,8 @@ bool MatchesRelativeHiddenPathList(std::string_view relativePath, bool exactOnly
 bool IsWildcardRootEntryCandidate(std::string_view name);
 bool IsWildcardRootEntryCandidate(std::string_view name, std::string_view rootPath);
 bool HideAllForStorageRoot(const CompiledHideRule& rule, std::string_view rootPath);
+bool IsWildcardRootEntryCandidate(const CompiledHideRule& rule, std::string_view name,
+                                  std::string_view rootPath);
 bool ShouldHideWildcardRootEntryByParent(uint64_t parent, uint64_t rootParent,
                                          std::string_view name);
 bool IsParentOfExactHiddenTargetPath(uint32_t uid, std::string_view path);

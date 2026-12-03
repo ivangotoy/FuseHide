@@ -238,7 +238,7 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
         if (const auto parentPath = LookupTrackedPathForInode(gCurrentLookupParentInode);
             parentPath.has_value()) {
             if (IsVisibleRootPath(*parentPath)) {
-                RememberVisibleRootParentInode(gCurrentLookupParentInode,
+                RememberVisibleRootParentInode(gCurrentLookupParentInode, *parentPath,
                                                "reply_entry_parent_path");
             }
             childPath = HiddenPathPolicy::JoinPathComponent(*parentPath, gCurrentLookupName);
@@ -260,7 +260,7 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
             const uint32_t uid = RuntimeState::ReqUid(req);
             RememberTrackedPathForInode(e->ino, *childPath);
             if (IsVisibleRootPath(*childPath)) {
-                RememberVisibleRootParentInode(e->ino, "reply_entry_visible_root");
+                RememberVisibleRootParentInode(e->ino, *childPath, "reply_entry_visible_root");
             }
             const bool hiddenSubtreePath =
                 HiddenPathPolicy::IsAnyHiddenSubtreePath(uid, *childPath);
