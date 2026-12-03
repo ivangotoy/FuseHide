@@ -475,11 +475,11 @@ bool IsHideAffectedPath(const CompiledHideRule& rule, std::string_view path) {
 DirentplusRecordPlan PlanDirentplusRecord(const CompiledHideRule* anyRule,
                                           const CompiledHideRule* uidRule, const std::string& path,
                                           bool isDirectory) {
-    (void)uidRule;
-    (void)isDirectory;
     if (anyRule == nullptr)
         return {false, false};
-    return {IsHideAffectedPath(*anyRule, path), false};
+    // the same nlink decision as an attr reply for that directory, so the two never disagree
+    return {IsHideAffectedPath(*anyRule, path),
+            PlanDirAttrReply(anyRule, uidRule, &path, isDirectory, false).adjustNlink};
 }
 
 bool HiddenPathPolicy::IsConfiguredHiddenRootEntryName(std::string_view name) {
