@@ -187,35 +187,7 @@ std::shared_ptr<const CompiledHideRule> BuildCompiledHideRule(
         if (!canonical.empty())
             compiled->hideAllPublicRootEntriesExemptionSet.insert(canonical);
     }
-    for (const auto& rootEntryName : compiled->hiddenRootEntryNames) {
-        const std::string canonicalRootEntryName =
-            CanonicalizeHiddenEntryNameForMatch(rootEntryName);
-        if (!canonicalRootEntryName.empty()) {
-            compiled->hiddenRootEntryNameSet.insert(canonicalRootEntryName);
-        }
-    }
-    for (const auto& hiddenRelativePath : compiled->hiddenRelativePaths) {
-        const std::string canonicalHiddenRelativePath =
-            CanonicalizeRelativeHiddenPathForMatch(hiddenRelativePath);
-        if (canonicalHiddenRelativePath.empty()) {
-            continue;
-        }
-        compiled->normalizedHiddenRelativePathExactSet.insert(canonicalHiddenRelativePath);
-        compiled->normalizedHiddenRelativePathPrefixes.push_back(canonicalHiddenRelativePath + "/");
-        const size_t slash = canonicalHiddenRelativePath.find('/');
-        const std::string_view firstComponent =
-            slash == std::string::npos
-                ? std::string_view(canonicalHiddenRelativePath)
-                : std::string_view(canonicalHiddenRelativePath).substr(0, slash);
-        if (!firstComponent.empty()) {
-            compiled->hiddenRelativePathFirstComponentSet.emplace(firstComponent);
-        }
-        const size_t lastSlash = canonicalHiddenRelativePath.rfind('/');
-        if (lastSlash != std::string::npos) {
-            compiled->exactHiddenTargetParentRelativePathSet.emplace(
-                canonicalHiddenRelativePath.substr(0, lastSlash));
-        }
-    }
+    CompileHiddenTargetSets(*compiled);
     compiled->fingerprint = ComputeCompiledHideRuleFingerprint(*compiled);
     return compiled;
 }

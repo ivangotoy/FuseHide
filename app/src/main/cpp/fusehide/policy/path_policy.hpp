@@ -38,6 +38,7 @@ class HiddenPathPolicy final {
 };
 
 std::string NormalizeRelativeHiddenPath(std::string_view path);
+void CompileHiddenTargetSets(CompiledHideRule& rule);
 std::string CanonicalizeHiddenEntryNameForMatch(std::string_view name);
 std::string CanonicalizeRelativeHiddenPathForMatch(std::string_view path);
 std::optional<std::string> RelativePathForVisibleRoot(std::string_view path);
