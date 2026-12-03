@@ -293,12 +293,86 @@ std::optional<std::string> RelativePathForVisibleRoot(std::string_view path) {
     return NormalizeRelativeHiddenPath(*relativePath);
 }
 
+namespace {
+std::vector<std::string_view> RelativePathComponents(std::string_view path) {
+    std::vector<std::string_view> components;
+    size_t begin = 0;
+    while (begin < path.size()) {
+        size_t end = path.find('/', begin);
+        if (end == std::string_view::npos)
+            end = path.size();
+        if (end > begin)
+            components.push_back(path.substr(begin, end - begin));
+        begin = end + 1;
+    }
+    return components;
+}
+
+// Adds to paths, once each, the targets of sources at or below fromCanonical (fromDepth
+// components) moved below toNormalized.
+bool AddMovedTargets(const std::vector<std::string>& sources, std::vector<std::string>* paths,
+                     std::string_view fromCanonical, size_t fromDepth,
+                     std::string_view toNormalized) {
+    std::vector<std::string> moved;
+    for (const auto& source : sources) {
+        const std::string canonical = CanonicalizeRelativeHiddenPathForMatch(source);
+        const bool atOrBelow = canonical == fromCanonical ||
+                               (canonical.size() > fromCanonical.size() &&
+                                canonical.compare(0, fromCanonical.size(), fromCanonical) == 0 &&
+                                canonical[fromCanonical.size()] == '/');
+        if (!atOrBelow)
+            continue;
+        const std::string normalized = NormalizeRelativeHiddenPath(source);
+        const auto components = RelativePathComponents(normalized);
+        if (components.size() < fromDepth)
+            continue;
+        std::string target(toNormalized);
+        for (size_t i = fromDepth; i < components.size(); ++i) {
+            target += '/';
+            target.append(components[i]);
+        }
+        moved.push_back(std::move(target));
+    }
+    bool changed = false;
+    for (auto& target : moved) {
+        const std::string canonical = CanonicalizeRelativeHiddenPathForMatch(target);
+        const bool present = std::any_of(paths->begin(), paths->end(), [&](const auto& path) {
+            return CanonicalizeRelativeHiddenPathForMatch(path) == canonical;
+        });
+        if (!present) {
+            paths->push_back(std::move(target));
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+// A rule's root entry names and relative paths are both targets; moved ones go to relativePaths
+// (a one-component path is compiled as a root entry name).
+bool AddMovedRuleTargets(const std::vector<std::string>& rootEntryNames,
+                         std::vector<std::string>* relativePaths, std::string_view fromCanonical,
+                         size_t fromDepth, std::string_view toNormalized) {
+    std::vector<std::string> sources = rootEntryNames;
+    sources.insert(sources.end(), relativePaths->begin(), relativePaths->end());
+    return AddMovedTargets(sources, relativePaths, fromCanonical, fromDepth, toNormalized);
+}
+}  // namespace
+
 bool AddRenamedHiddenTargets(HideConfig* config, std::string_view fromRelative,
                              std::string_view toRelative) {
-    (void)config;
-    (void)fromRelative;
-    (void)toRelative;
-    return false;
+    const std::string fromCanonical = CanonicalizeRelativeHiddenPathForMatch(fromRelative);
+    const std::string toNormalized = NormalizeRelativeHiddenPath(toRelative);
+    if (config == nullptr || fromCanonical.empty() || toNormalized.empty() ||
+        CanonicalizeRelativeHiddenPathForMatch(toNormalized) == fromCanonical)
+        return false;
+    const size_t fromDepth = RelativePathComponents(fromCanonical).size();
+    bool changed = AddMovedRuleTargets(config->hiddenRootEntryNames, &config->hiddenRelativePaths,
+                                       fromCanonical, fromDepth, toNormalized);
+    for (auto& rule : config->packageRules) {
+        changed |= AddMovedRuleTargets(rule.hiddenRootEntryNames, &rule.hiddenRelativePaths,
+                                       fromCanonical, fromDepth, toNormalized);
+    }
+    return changed;
 }
 
 // Subtree checks are hot enough that the compiled rule keeps both exact and prefix forms ready,
