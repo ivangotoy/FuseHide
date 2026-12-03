@@ -457,7 +457,11 @@ DirAttrPlan PlanDirAttrReply(const CompiledHideRule* anyRule, const CompiledHide
     if (!isDirectory)
         return {false, false};
     if (path == nullptr)
-        return {true, false};
+        return {anyRule != nullptr &&
+                    (anyRule->enableHideAllRootEntries || anyRule->enableHideAllPublicRootEntries ||
+                     !anyRule->hiddenRootEntryNames.empty() ||
+                     !anyRule->exactHiddenTargetParentRelativePathSet.empty()),
+                false};
     if (anyRule == nullptr || !IsParentOfExactHiddenTargetPathForRule(*anyRule, *path))
         return {false, false};
     return {true, uidRule != nullptr && IsParentOfExactHiddenTargetPathForRule(*uidRule, *path)};

@@ -75,6 +75,9 @@ TEST(directory_reply_without_known_path_is_uncached) {
     CHECK(setattr.uncache);
     CHECK(!setattr.adjustNlink);
     CHECK(!PlanDirAttrReply(&rule, nullptr, nullptr, false).uncache);
+    const CompiledHideRule noTargets;
+    CHECK(!PlanDirAttrReply(&noTargets, nullptr, nullptr, true).uncache);
+    CHECK(!PlanDirAttrReply(nullptr, nullptr, nullptr, true).uncache);
 }
 
 TEST(rule_reload_drops_hidden_parents_too) {

@@ -272,7 +272,7 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
     // https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/android14-release/jni/FuseDaemon.cpp#912
     // https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/android14-release/jni/FuseDaemon.cpp#1909
     std::optional<std::string> hiddenParentDirEntryPath;
-    bool adjustEntryNlink = false;
+    std::shared_ptr<const CompiledHideRule> entryNlinkRule;
     if (e != nullptr && gCurrentLookupParentInode != 0 && !gCurrentLookupName.empty()) {
         std::optional<std::string> childPath;
         if (const auto parentPath = LookupTrackedPathForInode(gCurrentLookupParentInode);
@@ -324,12 +324,13 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
                 DebugLogPrint(4, "FUSE", "remember recent hidden parent uid=%u path=%s",
                               static_cast<unsigned>(uid), DebugPreview(*childPath).c_str());
             }
-            const auto plan = PlanDirAttrReply(RuleForAnyPackage().get(),
-                                               BorrowHideRuleForUid(uid).get(), &*childPath,
-                                               S_ISDIR(e->attr.st_mode));
+            const auto uidRule = BorrowHideRuleForUid(uid);
+            const auto plan = PlanDirAttrReply(RuleForAnyPackage().get(), uidRule.get(),
+                                               &*childPath, S_ISDIR(e->attr.st_mode));
             if (plan.uncache) {
                 hiddenParentDirEntryPath = *childPath;
-                adjustEntryNlink = plan.adjustNlink;
+                if (plan.adjustNlink)
+                    entryNlinkRule = uidRule;
             }
         }
     }
@@ -352,10 +353,9 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
             replyEntry = &patchedEntry;
         }
         patchedEntry.attr_timeout = 0.0;
-        if (adjustEntryNlink)
+        if (entryNlinkRule != nullptr)
             patchedEntry.attr.st_nlink =
-                VisibleDirNlink(*BorrowHideRuleForUid(RuntimeState::ReqUid(req)),
-                                *hiddenParentDirEntryPath, e->attr.st_nlink);
+                VisibleDirNlink(*entryNlinkRule, *hiddenParentDirEntryPath, e->attr.st_nlink);
     }
     int ret = fn ? fn(req, replyEntry) : -1;
     const std::string replyIno = replyEntry != nullptr ? InodePath(replyEntry->ino) : "(null)";
@@ -398,9 +398,9 @@ extern "C" int WrappedReplyAttr(fuse_req_t req, const struct stat* attr, double 
         std::optional<std::string> path;
         if (gInPfGetattr && gPfGetattrIno != 0)
             path = LookupTrackedPathForInode(gPfGetattrIno);
-        const CompiledHideRule* uidRule =
-            gInPfGetattr ? BorrowHideRuleForUid(gPfGetattrUid).get() : nullptr;
-        const auto plan = PlanDirAttrReply(RuleForAnyPackage().get(), uidRule,
+        const std::shared_ptr<const CompiledHideRule> uidRule =
+            gInPfGetattr ? BorrowHideRuleForUid(gPfGetattrUid) : nullptr;
+        const auto plan = PlanDirAttrReply(RuleForAnyPackage().get(), uidRule.get(),
                                            path ? &*path : nullptr, true);
         if (plan.uncache)
             replyTimeout = 0.0;
