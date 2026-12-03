@@ -749,6 +749,16 @@ std::vector<SessionToken> SnapshotActiveSessions();
 std::vector<std::pair<uint64_t, std::string>> SnapshotTrackedPaths(SessionToken token);
 void ResetSessionRuleTracking(SessionToken token);
 void ForgetTrackedInode(SessionToken token, uint64_t ino, const char* reason);
+// Whether a MediaProvider reply naming a hidden-marked node id under path refutes the mark.
+inline bool MarkRefutedByReply(bool nodeDeletedHooked, bool marked, bool pathHiddenByAnyRule) {
+    (void)nodeDeletedHooked;
+    (void)marked;
+    (void)pathHiddenByAnyRule;
+    return false;
+}
+// MediaProvider just named node ino under path: drop the node's hidden marks when the reply
+// refutes them (MarkRefutedByReply). Returns whether it did.
+bool RefuteReusedHiddenMark(uint64_t ino, std::string_view path);
 void ForgetTrackedPathSubtree(SessionToken token, std::string_view prefix, const char* reason);
 void PutPendingReaddirContext(uint64_t unique, const struct PendingReaddirContext& context);
 std::optional<struct PendingReaddirContext> GetPendingReaddirContext(uint64_t unique);

@@ -2169,6 +2169,22 @@ void RememberTrackedPathForInode(uint64_t ino, std::string_view path, bool autho
     RememberTrackedPathForInode(CurrentSessionToken(), ino, path, authoritative);
 }
 
+bool RefuteReusedHiddenMark(uint64_t ino, std::string_view path) {
+    const auto state = CurrentTracking();
+    if (ino == 0 || path.empty() || !state)
+        return false;
+    bool marked = false;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        marked = state->hiddenSubtreeRules.contains(ino);
+    }
+    if (!MarkRefutedByReply(gOriginalNodeDeleted.get() != nullptr, marked,
+                            marked && HiddenPathPolicy::IsAnyHiddenSubtreePath(path)))
+        return false;
+    ForgetTrackedInode(CurrentSessionToken(), ino, "reply_refutes_reused_mark");
+    return true;
+}
+
 void ForgetTrackedInode(SessionToken token, uint64_t ino, const char* reason) {
     const auto state = TrackingForToken(token);
     if (!state || ino == 0)

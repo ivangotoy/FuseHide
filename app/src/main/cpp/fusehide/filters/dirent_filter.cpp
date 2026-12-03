@@ -99,10 +99,11 @@ bool ShouldFilterDirentForParentPath(uint32_t uid, std::string_view parentPath, 
     }
     // Prefer exact inode matches when a hidden child inode is already known, then fall back to
     // exact path matching for the recovered visible parent directory.
-    if (ShouldFilterTrackedHiddenDirentInode(uid, childIno, name)) {
+    const std::string childPath = HiddenPathPolicy::JoinPathComponent(parentPath, name);
+    if (ShouldFilterTrackedHiddenDirentInode(uid, childIno, name) &&
+        !RefuteReusedHiddenMark(childIno, childPath)) {
         return true;
     }
-    const std::string childPath = HiddenPathPolicy::JoinPathComponent(parentPath, name);
     return HiddenPathPolicy::IsExactHiddenTargetPath(uid, childPath);
 }
 
