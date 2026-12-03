@@ -163,7 +163,7 @@ extern "C" void WrappedPfRename(fuse_req_t req, uint64_t parent, const char* nam
         InodePath(new_parent).c_str(),
         dstTrackedParentPath.has_value() ? DebugPreview(*dstTrackedParentPath).c_str() : "",
         new_name ? DebugPreview(new_name).c_str() : "null", static_cast<int>(dstKind), flags);
-    if (srcKind != HiddenNamedTargetKind::None || dstKind != HiddenNamedTargetKind::None) {
+    if (const int hiddenErr = HiddenRenameErrno(srcKind, dstKind); hiddenErr != 0) {
         DebugLogPrint(4, "FUSE",
                       "pf_rename hide named target src_root=%d src_desc=%d dst_root=%d dst_desc=%d "
                       "flags=0x%x",
@@ -172,10 +172,10 @@ extern "C" void WrappedPfRename(fuse_req_t req, uint64_t parent, const char* nam
                       dstKind == HiddenNamedTargetKind::Root ? 1 : 0,
                       dstKind == HiddenNamedTargetKind::Descendant ? 1 : 0, flags);
         RuntimeState::ScheduleHiddenEntryInvalidation();
-        if (ReplyErrorBridge::Reply(req, ENOENT, "pf_rename").has_value()) {
+        if (ReplyErrorBridge::Reply(req, hiddenErr, "pf_rename").has_value()) {
             return;
         }
-        ArmHiddenErrorRemap(req, ENOENT, "pf_rename");
+        ArmHiddenErrorRemap(req, hiddenErr, "pf_rename");
     }
     std::string oldParentPath;
     std::string newParentPath;
