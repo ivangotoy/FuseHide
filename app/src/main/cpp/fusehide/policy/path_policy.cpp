@@ -146,7 +146,8 @@ std::string CanonicalizeRelativeHiddenPathForMatch(std::string_view path) {
     return canonical;
 }
 
-// Fills the canonical lookup sets of rule from its hiddenRootEntryNames and hiddenRelativePaths.
+// Fills the canonical lookup sets of rule from its hiddenRootEntryNames and hiddenRelativePaths;
+// a one-component relative path is added to the root names.
 void CompileHiddenTargetSets(CompiledHideRule& rule) {
     for (const auto& rootEntryName : rule.hiddenRootEntryNames) {
         const std::string canonicalRootEntryName =
@@ -170,6 +171,12 @@ void CompileHiddenTargetSets(CompiledHideRule& rule) {
                 : std::string_view(canonicalHiddenRelativePath).substr(0, slash);
         if (!firstComponent.empty()) {
             rule.hiddenRelativePathFirstComponentSet.emplace(firstComponent);
+        }
+        // One component names a root entry: hide it as that root name too, so the root listing,
+        // root invalidation and name-based root checks cover it like a configured root name.
+        if (slash == std::string::npos &&
+            rule.hiddenRootEntryNameSet.insert(canonicalHiddenRelativePath).second) {
+            rule.hiddenRootEntryNames.push_back(NormalizeRelativeHiddenPath(hiddenRelativePath));
         }
         const size_t lastSlash = canonicalHiddenRelativePath.rfind('/');
         if (lastSlash != std::string::npos) {
