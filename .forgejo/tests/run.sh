@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Offline tests for the fork's release config: bash .forgejo/tests/run.sh [repo-root]
+# Made-up values only; needs bash, python3, base64, zip/unzip; keytool for the signing cases.
+# Not part of the module zip (the zip is the APK plus template/module).
+set -u
+ROOT="$(cd "${1:-$(dirname "$0")/../..}" && pwd)" || exit 2
+CONF="$ROOT/.forgejo/module-ci.conf"
+CI="$ROOT/.forgejo/module-ci.sh"
+SCRATCH="$(mktemp -d)"
+[ -n "${KEEP:-}" ] || trap 'rm -rf "$SCRATCH"' EXIT
+PASS=0 FAIL=0 SKIP=0
+ok() { PASS=$((PASS + 1)); echo "PASS $1"; }
+no() { FAIL=$((FAIL + 1)); echo "FAIL $1"; }
+skip() { SKIP=$((SKIP + 1)); echo "SKIP $1"; }
+check() { local name="$1"; shift; if "$@"; then ok "$name"; else no "$name"; fi; }
+
+PROP_TEXT='id=zygisk_fusehide
+name=Zygisk - FuseHide
+version=@VERSION_NAME@ (@VERSION_CODE@-@COMMIT_HASH@-@BUILD_TYPE@)
+versionCode=@VERSION_CODE@
+author=XiaoTong
+description=Hide /sdcard paths per-UID in the MediaProvider FUSE daemon via Zygisk
+updateJson=https://raw.githubusercontent.com/XiaoTong6666/FuseHide/pages/fusehide_zygisk.json'
+PW="$(printf 'fixture-%s' 1)"
+
+# fake workspace for build(): the gradlew stub records what the build sees and leaves a module zip
+make_work() {
+    W="$SCRATCH/$1"
+    mkdir -p "$W/home" "$W/out" "$W/template/module"
+    printf '%s\n' "$PROP_TEXT" > "$W/template/module/module.prop"
+    cat > "$W/gradlew" <<'EOF'
+#!/bin/sh
+echo "gradlew $*" >> "$STUB_LOG"
+[ -z "${STUB_FAIL:-}" ] || exit 1
+stat -c '%a' local.properties "$HOME/sign" > "$STUB_LOG.perm"
+cp local.properties "$STUB_LOG.props"
+ks="$(sed -n 's/^ANDROID_DEBUG_KEYSTORE=//p' local.properties)"
+if command -v keytool >/dev/null 2>&1; then
+    keytool -list -keystore "$ks" -storepass android -alias androiddebugkey > "$STUB_LOG.ks" 2>&1 && echo opened >> "$STUB_LOG.ks"
+fi
+cp template/module/module.prop "$STUB_LOG.prop"
+mkdir -p app/build/zygisk
+echo zip > app/build/zygisk/FuseHide-1.240_240-0123abc-release.zip
+EOF
+    chmod +x "$W/gradlew"
+}
+
+make_key() {
+    rm -f "$SCRATCH/key.p12"
+    keytool -genkeypair -keystore "$SCRATCH/key.p12" -storetype PKCS12 -storepass "$PW" -keypass "$PW" \
+        -alias forkkey -keyalg RSA -keysize 2048 -validity 2 -dname CN=fixture >/dev/null 2>&1
+}
+
+# runs build() as module-ci.sh build-user does: bash with set -euo pipefail that exits after build
+run_build() {
+    local b64=""
+    [ -f "$SCRATCH/key.p12" ] && b64="$(base64 -w0 < "$SCRATCH/key.p12")"
+    [ -n "${T_NOKEY:-}" ] && b64=""
+    (cd "$W" && env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$W/home" OUT="$W/out" STUB_LOG="$W/gradle.log" \
+        STUB_FAIL="${STUB_FAIL:-}" JAVA_HOME_21="${JAVA_HOME:-/usr}" RUN_NUMBER="${T_RUN-7}" \
+        SIGN_KEYSTORE_B64="$b64" SIGN_KEY_ALIAS=forkkey SIGN_STORE_PASSWORD="$PW" SIGN_KEY_PASSWORD="$PW" \
+        SERVER_URL="${T_SERVER:-https://forge.example.invalid}" REPOSITORY=owner/FuseHide \
+        bash -c 'set -euo pipefail; git() { printf "%s\\n" "$*" >> "$STUB_LOG.git"; }; . "$1"; build' _ "$CONF") > "$W/build.out" 2>&1
+}
+
+if command -v keytool >/dev/null 2>&1 && make_key; then
+    make_work ok; run_build; rc=$?
+    check "build: exit 0" [ "$rc" = 0 ]
+    check "build: module zip moved to OUT" [ -f "$W/out/module.zip" ]
+    check "build: version line stamped with -ci<run> before signing" grep -qx 'version=@VERSION_NAME@-ci7' "$W/gradle.log.prop"
+    check "build: versionCode line untouched" grep -qx 'versionCode=@VERSION_CODE@' "$W/gradle.log.prop"
+    check "build: updateJson is the fork feed" \
+        grep -qx 'updateJson=https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json' "$W/gradle.log.prop"
+    check "build: one updateJson line" [ "$(grep -c '^updateJson=' "$W/gradle.log.prop")" = 1 ]
+    check "build: other module.prop lines unchanged" sh -c 'grep -v "^version=\|^updateJson=" "$1" | cmp -s - "$2"' _ \
+        "$W/gradle.log.prop" <(printf '%s\n' "$PROP_TEXT" | grep -v '^version=\|^updateJson=')
+    check "build: local.properties and sign dir owner-only during gradle" [ "$(tr '\n' ' ' < "$W/gradle.log.perm")" = "600 700 " ]
+    check "build: local.properties names the converted keystore" grep -qx "ANDROID_DEBUG_KEYSTORE=$W/home/sign/debug.keystore" "$W/gradle.log.props"
+    check "build: keystore opens as upstream expects (android/androiddebugkey)" grep -qx opened "$W/gradle.log.ks"
+    check "build: gradle runs the unit tests and the release build" grep -qx 'gradlew --no-daemon :app:testReleaseUnitTest :app:assembleRelease' "$W/gradle.log"
+    check "build: sign dir removed after success" [ ! -e "$W/home/sign" ]
+    check "build: local.properties removed after success" [ ! -e "$W/local.properties" ]
+    check "build: secrets not in the build log" sh -c '! grep -qF "$2" "$1"' _ "$W/build.out" "$PW"
+
+    make_work fail; STUB_FAIL=1 run_build; rc=$?
+    check "failed gradle: build fails" [ "$rc" != 0 ]
+    check "failed gradle: sign dir removed" [ ! -e "$W/home/sign" ]
+    check "failed gradle: local.properties removed" [ ! -e "$W/local.properties" ]
+else
+    skip "build cases: no keytool"
+fi
+
+make_work nokey; T_NOKEY=1 run_build; rc=$?
+check "no signing secret: build refused" [ "$rc" != 0 ]
+check "no signing secret: gradle never ran" [ ! -e "$W/gradle.log" ]
+make_work norun; T_RUN=x run_build; rc=$?
+check "bad run number: build refused" [ "$rc" != 0 ]
+make_work url; T_SERVER='https://forge.example.invalid/a|b' run_build; rc=$?
+check "URL with sed metacharacters: build refused" [ "$rc" != 0 ]
+make_work moved; sed -i 's/^version=.*/version=1.0/' "$W/template/module/module.prop"; run_build; rc=$?
+check "upstream version line moved: build refused" [ "$rc" != 0 ]
+
+# release step (module-ci.sh): the signed zip is published byte for byte, its module.prop must already
+# hold the release values, and a versionCode not above the last published one is refused. The
+# functions and statements are cut from module-ci.sh; api() is a stub serving a release list.
+fn() { sed -n "/^$1() {\$/,/^}\$/p" "$CI"; }
+R="$SCRATCH/rel"; mkdir -p "$R"
+{
+    echo 'set -euo pipefail'
+    sed -n '/^log() /p; /^die() /p; /^prop_get() /p; /^sha() /p' "$CI"
+    sed -n '/^jget() /,/^print(d)/p' "$CI"
+    fn check_built_prop; fn last_published_vc
+    echo 'api() { [ "$2" = "/releases?draft=false&limit=50" ] || exit 9; [ -n "${LIST_FAIL:-}" ] && return 22; cat "$LIST"; }'
+} > "$R/lib.sh"
+check "release: helpers found in module-ci.sh" sh -c 'grep -q "^check_built_prop() {" "$1" && grep -q "^last_published_vc() {" "$1" && grep -q "^jget() " "$1"' _ "$R/lib.sh"
+publish_stmts="$(sed -n '/^check_built_prop "\$REL\/built.prop"$/,/^unzip -tq "\$ZIP"/p' "$CI")"
+check "release: publish statements found in module-ci.sh" [ "$(printf '%s\n' "$publish_stmts" | wc -l)" -ge 3 ]
+printf '%s\n' "$publish_stmts" > "$R/publish.sh"
+
+mkzip() {
+    rm -rf "$R/z" "$R/module.zip"; mkdir -p "$R/z"
+    printf 'id=zygisk_fusehide\nversion=%s\nversionCode=%s\nupdateJson=%s\n' "$1" "$2" "$3" > "$R/z/module.prop"
+    printf 'payload\n' > "$R/z/classes.dex"
+    (cd "$R/z" && zip -qX "$R/module.zip" module.prop classes.dex)
+    unzip -p "$R/module.zip" module.prop > "$R/built.prop"
+}
+publish() {
+    (cd "$R" && REL="$R" ZIP_NAME=FuseHide-v1.240-ci7.zip VERSION=1.240-ci7 VC=240 \
+        UPDATE_URL=https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json \
+        bash -c '. ./lib.sh; . ./publish.sh; echo "$ZIP"' > "$R/out" 2>&1)
+}
+FEED=https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json
+mkzip 1.240-ci7 240 "$FEED"; publish; rc=$?
+check "release: stamped zip accepted" [ "$rc" = 0 ]
+check "release: published zip is the built zip byte for byte" cmp -s "$R/module.zip" "$R/FuseHide-v1.240-ci7.zip"
+for bad in "1.240 240 $FEED" "1.240-ci7 239 $FEED" "1.240-ci7 240 https://raw.githubusercontent.com/XiaoTong6666/FuseHide/pages/fusehide_zygisk.json"; do
+    set -- $bad; rm -f "$R/FuseHide-v1.240-ci7.zip"; mkzip "$1" "$2" "$3"; publish; rc=$?
+    check "release: zip with $1/$2/${3##*/} refused" [ "$rc" != 0 ]
+    check "release: nothing published for $1/$2/${3##*/}" [ ! -e "$R/FuseHide-v1.240-ci7.zip" ]
+done
+
+lvc() { (cd "$R/repo" && LIST="$R/list.json" LIST_FAIL="${LIST_FAIL:-}" UPDATE_JSON_PATH=.forgejo/update.json \
+    bash -c '. ../lib.sh; last_published_vc' 2>&1); }
+mkdir -p "$R/repo/.forgejo"
+printf '{"version": "1.240-ci7", "versionCode": 240}\n' > "$R/repo/.forgejo/update.json"
+printf '[{"draft": false, "body": "Built by\\nversionCode 239\\nsha256 x"}, {"draft": true, "body": "versionCode 900"}, {"draft": false, "body": "versionCode 243"}, {"draft": false, "body": null}]' > "$R/list.json"
+check "last versionCode: highest published release wins over update.json" [ "$(lvc)" = 243 ]
+printf '[]' > "$R/list.json"
+check "last versionCode: update.json when no release" [ "$(lvc)" = 240 ]
+rm -f "$R/repo/.forgejo/update.json"
+check "last versionCode: 0 with neither" [ "$(lvc)" = 0 ]
+printf '{"versionCode": "24x"}\n' > "$R/repo/.forgejo/update.json"
+out="$(lvc)"; rc=$?
+check "last versionCode: non-number in update.json fails" [ "$rc" != 0 ]
+rm -f "$R/repo/.forgejo/update.json"
+out="$(LIST_FAIL=1 lvc)"; rc=$?
+check "last versionCode: unreadable release list fails" [ "$rc" != 0 ]
+check "release: versionCode refused when not above the last published" \
+    grep -qF '[ "$VC" -gt "$LAST_VC" ] || die' "$CI"
+
+echo "passed $PASS failed $FAIL skipped $SKIP"
+[ "$FAIL" = 0 ]
