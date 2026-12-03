@@ -16,7 +16,32 @@
 
 #include "fusehide/policy/casefold_alias.hpp"
 
+#include <algorithm>
+#include <cctype>
+#include <initializer_list>
+
 namespace fusehide {
+
+namespace {
+
+// True when value is hex-digit groups of the given lengths joined by single dashes.
+bool IsHexGroups(std::string_view value, std::initializer_list<size_t> groups) {
+    size_t pos = 0;
+    for (const size_t length : groups) {
+        if (pos != 0) {
+            if (pos >= value.size() || value[pos] != '-')
+                return false;
+            ++pos;
+        }
+        for (const size_t end = pos + length; pos < end; ++pos) {
+            if (pos >= value.size() || !std::isxdigit(static_cast<unsigned char>(value[pos])))
+                return false;
+        }
+    }
+    return pos == value.size();
+}
+
+}  // namespace
 
 std::optional<std::string_view> VisibleStorageRootForPath(std::string_view path) {
     constexpr std::string_view primary = "/storage/emulated/0";
@@ -24,24 +49,17 @@ std::optional<std::string_view> VisibleStorageRootForPath(std::string_view path)
         (path.size() > primary.size() && path.starts_with(primary) && path[primary.size()] == '/'))
         return primary;
 
+    // Public volumes mount at /storage/<fsUuid>: XXXX-XXXX (vfat, exFAT), a 16-digit serial
+    // (NTFS) or a full 8-4-4-4-12 UUID (ext4, f2fs). Only those hex-and-dash shapes count.
     constexpr std::string_view prefix = "/storage/";
-    if (!path.starts_with(prefix) || path.size() < prefix.size() + 9)
+    if (!path.starts_with(prefix))
         return std::nullopt;
-    const std::string_view volume = path.substr(prefix.size(), 9);
-    for (size_t i = 0; i < volume.size(); ++i) {
-        const char ch = volume[i];
-        if (i == 4) {
-            if (ch != '-')
-                return std::nullopt;
-        } else if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') ||
-                     (ch >= 'A' && ch <= 'F'))) {
-            return std::nullopt;
-        }
-    }
-    const size_t end = prefix.size() + volume.size();
-    if (path.size() != end && path[end] != '/')
-        return std::nullopt;
-    return path.substr(0, end);
+    const size_t nameEnd = std::min(path.find('/', prefix.size()), path.size());
+    const std::string_view volume = path.substr(prefix.size(), nameEnd - prefix.size());
+    if (IsHexGroups(volume, {4, 4}) || IsHexGroups(volume, {16}) ||
+        IsHexGroups(volume, {8, 4, 4, 4, 12}))
+        return path.substr(0, nameEnd);
+    return std::nullopt;
 }
 
 namespace {
