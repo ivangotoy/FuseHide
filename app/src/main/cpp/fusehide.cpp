@@ -368,22 +368,29 @@ void HideTargetsMovedByRename(std::string_view fromPath, std::string_view toPath
     const auto toRelative = RelativePathForVisibleRoot(toPath);
     if (!fromRelative || !toRelative || fromRelative->empty() || toRelative->empty())
         return;
-    std::lock_guard<std::mutex> renamedLock(gRenamedHiddenTargetsMutex);
-    HideConfig moved = WithRenamedHiddenTargets(*CurrentHideConfig());
-    if (!AddRenamedHiddenTargets(&moved, *fromRelative, *toRelative))
-        return;
-    gRenamedHiddenTargets.emplace_back(*fromRelative, *toRelative);
-    std::atomic_store_explicit(
-        &gCompiledHideConfig,
-        std::make_shared<const CompiledHideConfig>(BuildCompiledHideConfig(moved)),
-        std::memory_order_release);
-    gHideConfigGeneration.fetch_add(1, std::memory_order_acq_rel);
+    std::shared_ptr<const CompiledHideRule> previousRule;
+    {
+        std::lock_guard<std::mutex> renamedLock(gRenamedHiddenTargetsMutex);
+        HideConfig moved = WithRenamedHiddenTargets(*CurrentHideConfig());
+        if (!AddRenamedHiddenTargets(&moved, *fromRelative, *toRelative))
+            return;
+        gRenamedHiddenTargets.emplace_back(*fromRelative, *toRelative);
+        previousRule = RuleForAnyPackage();
+        std::atomic_store_explicit(
+            &gCompiledHideConfig,
+            std::make_shared<const CompiledHideConfig>(BuildCompiledHideConfig(moved)),
+            std::memory_order_release);
+        gHideConfigGeneration.fetch_add(1, std::memory_order_acq_rel);
+    }
     {
         std::lock_guard<std::mutex> lock(gUidHideCacheMutex);
         gUidHideRuleCache.clear();
     }
     ClearRootSnapshotCache();
     ClearHiddenPathClassificationCache();
+    // Inode marks belong to the rule they were made under (CompiledHideRulesSemanticallyEqual):
+    // re-plan tracked targets under the new rule, as a config publication does. Only queues work.
+    InvalidateTrackedHideTargetsForCurrentConfig(previousRule);
     DebugLogPrint(4, "Config", "rename moved hidden targets from=%s to=%s",
                   DebugPreview(*fromRelative).c_str(), DebugPreview(*toRelative).c_str());
 }
