@@ -254,7 +254,9 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
             DebugLogPrint(4, "FUSE", "infer root child path ino=%s name=%s path=%s",
                           InodePath(gCurrentLookupParentInode).c_str(),
                           DebugPreview(gCurrentLookupName).c_str(),
-                          DebugPreview(*childPath).c_str());
+                          DebugPreview(childPath ? std::string_view(*childPath)
+                                                 : std::string_view("(none)"))
+                              .c_str());
         }
         if (childPath.has_value()) {
             const uint32_t uid = RuntimeState::ReqUid(req);
