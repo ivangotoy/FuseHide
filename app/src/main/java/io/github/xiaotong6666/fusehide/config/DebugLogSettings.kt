@@ -47,6 +47,12 @@ object DebugLogSettings {
     private val providerUri = Uri.parse("content://${BuildConfig.APPLICATION_ID}.hideconfig")
     private val injectedReceiverRegistered = AtomicBoolean(false)
 
+    /** The value last handed to native code in this (injected) process. */
+    @Volatile
+    @JvmStatic
+    var injectedProcessEnabled: Boolean = false
+        private set
+
     @JvmStatic
     fun isEnabled(context: Context): Boolean = context
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -84,6 +90,7 @@ object DebugLogSettings {
         }
         return try {
             HideConfigNativeBridge.setDebugLoggingEnabled(enabled)
+            injectedProcessEnabled = enabled
             true
         } catch (t: Throwable) {
             LOGGER.e("failed to update native debug logging", t)

@@ -341,7 +341,7 @@ object HideConfigStore {
                 config.enableHideAllPublicRootEntries,
                 config.hideAllPublicRootEntriesExemptions.toTypedArray(),
             )
-            LOGGER.i(buildAppliedConfigSnapshot(config))
+            LOGGER.i(appliedConfigLogMessage(config, DebugLogSettings.injectedProcessEnabled))
             true
         } catch (t: Throwable) {
             LOGGER.e("applyBundleToNative", t)

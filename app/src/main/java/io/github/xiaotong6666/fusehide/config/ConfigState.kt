@@ -115,6 +115,13 @@ fun buildAppliedConfigSnapshot(config: HideConfig): String = buildString {
     }
 }
 
+/** The applied-config logcat line: the full rule list only while detailed debug logging is on. */
+fun appliedConfigLogMessage(config: HideConfig, detailedDebugLogging: Boolean): String = if (detailedDebugLogging) {
+    buildAppliedConfigSnapshot(config)
+} else {
+    "MediaProvider native config applied (rule contents are logged with detailed debug logging)"
+}
+
 fun buildDraftVsAppliedDiff(context: Context, draft: HideConfig, applied: HideConfig?): HideConfigDiff {
     if (applied == null) {
         return HideConfigDiff(
