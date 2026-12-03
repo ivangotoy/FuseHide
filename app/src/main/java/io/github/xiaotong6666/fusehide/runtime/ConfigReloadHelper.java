@@ -25,7 +25,7 @@ import io.github.xiaotong6666.fusehide.config.HideConfigNativeBridge;
 import io.github.xiaotong6666.fusehide.config.HideConfigStore;
 import io.github.xiaotong6666.fusehide.config.PackageHideRule;
 import io.github.xiaotong6666.fusehide.util.Logger;
-import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -40,7 +40,7 @@ final class ConfigReloadHelper {
     private final Context appContext;
     // Lifecycle/queue state belongs to the main looper. Only the generation is
     // read by the worker; all native configuration writes run on that worker.
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "FuseHide-config"));
+    private final Executor worker;
     private volatile long generation;
     private Request active;
     private Request pending;
@@ -66,8 +66,18 @@ final class ConfigReloadHelper {
     }
 
     ConfigReloadHelper(Context context, Handler mainHandler) {
+        this(context, mainHandler, Executors.newSingleThreadExecutor(r -> new Thread(r, "FuseHide-config")));
+    }
+
+    ConfigReloadHelper(Context context, Handler mainHandler, Executor worker) {
         this.appContext = context;
         this.mainHandler = mainHandler;
+        this.worker = worker;
+    }
+
+    /** Source of the request waiting behind the running one, or null (main looper). */
+    String waitingSource() {
+        return pending == null ? null : pending.source;
     }
 
     private static java.util.List<String> splitRuleLines(String value) {
