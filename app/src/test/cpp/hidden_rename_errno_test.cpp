@@ -1,8 +1,8 @@
 // A rename whose source is hidden from the caller refers to a file that does not exist for it:
 // ENOENT, and so does a destination inside a hidden subtree (its parent does not exist for the
 // caller), as for every other named operation there. With a visible source and a destination
-// that is itself a hidden target, stock MediaProvider renameForFuse never answers ENOENT; it refuses
-// a rename into the root folder, and its other policy refusals, with EPERM.
+// that is itself a hidden target, stock MediaProvider renameForFuse never answers ENOENT; it
+// refuses a rename into the root folder, and its other policy refusals, with EPERM.
 #include <cerrno>
 
 #include "check.hpp"
