@@ -323,6 +323,8 @@ The injected process also retries configuration loading around boot/user lifecyc
 
 Download artifacts from [GitHub Releases](https://github.com/XiaoTong6666/FuseHide/releases).
 
+Builds of this fork: [Forgejo releases](https://git.digtvbg.com/ivangotoy/FuseHide/releases). Each release is one `FuseHide-v<version>.zip` that is both the module zip and the app APK. Its module updates through this fork's `.forgejo/update.json`. It is signed with the fork's own key, so an app installed from upstream's releases has to be uninstalled once before the first fork zip installs.
+
 ### LSPosed mode
 
 1. Install the FuseHide APK.
@@ -592,6 +594,8 @@ https://github.com/XiaoTong6666/FuseHide/releases
 
 The release workflow publishes both APK artifacts and a standalone Zygisk module ZIP.
 
+This fork releases through `.forgejo/workflows/module-release.yml` (manual dispatch): it merges upstream `main`, runs the unit tests, builds the release module zip with the fork's signing key and publishes it with version `1.<commit count>-ci<run>` on the fork's Forgejo releases page.
+
 ## License
 
 FuseHide is licensed under the [Apache License 2.0](LICENSE).
@@ -607,3 +611,7 @@ FuseHide also builds on the Android/MediaProvider ecosystem and open-source proj
 ## Disclaimer
 
 FuseHide is intended for learning, debugging, compatibility research, and experiments on devices and environments you are authorized to modify. Internal Android implementation details may change without notice. You are responsible for evaluating the risks before using the project on a production device.
+
+## More KernelSU modules
+
+Check out my other great KernelSU modules here: https://git.digtvbg.com/explore/repos?q=kernelsu-module&topic=1
