@@ -650,6 +650,10 @@ bool IsTestHiddenUid(uint32_t uid);
 bool ShouldHideTestPath(uint32_t uid, std::string_view path);
 std::string EscapeForLog(const uint8_t* data, size_t length);
 std::string DebugPreview(std::string_view value, size_t limit = 96);
+// A path that may be unknown, as text for a log line.
+inline std::string_view PathOrNone(const std::optional<std::string>& path) {
+    return path ? std::string_view(*path) : std::string_view("(none)");
+}
 void LogInvalidUtf8(const uint8_t* data, size_t dataLen, size_t begin, size_t end);
 void LogSuspiciousDirectPath(const char* hookName, std::string_view path);
 bool DecodeUtf8CodePoint(const uint8_t* data, size_t len, size_t index, uint32_t* cp,
