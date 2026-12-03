@@ -124,7 +124,8 @@ bool DirentFilter::BuildFilteredDirentPayload(const char* data, size_t size, uin
             return false;
         }
         const std::string_view name(dirent->name, dirent->namelen);
-        if (ShouldFilterTrackedHiddenDirentInode(uid, dirent->ino, name) ||
+        if (ShouldFilterTrackedHiddenDirentInode(uid, ListingRecordNodeId(data + offset, false),
+                                                 name) ||
             HiddenPathPolicy::ShouldFilterHiddenRootDirent(uid, ino, name, requireParentMatch)) {
             removed++;
         } else {
@@ -159,10 +160,12 @@ bool BuildFilteredDirentPayloadForParentPath(const char* data, size_t size, uint
             return false;
         }
         const std::string_view name(dirent->name, dirent->namelen);
-        if (ShouldFilterDirentForParentPath(uid, parentPath, dirent->ino, name)) {
+        if (ShouldFilterDirentForParentPath(uid, parentPath,
+                                            ListingRecordNodeId(data + offset, false), name)) {
             removed++;
             if (removedEntries != nullptr) {
-                removedEntries->push_back(FilteredDirentMatch{std::string(name), dirent->ino});
+                removedEntries->push_back(FilteredDirentMatch{
+                    std::string(name), ListingRecordNodeId(data + offset, false)});
             }
         } else {
             out->insert(out->end(), data + offset, data + offset + recordSize);
@@ -196,7 +199,8 @@ bool DirentFilter::BuildFilteredDirentplusPayload(const char* data, size_t size,
             return false;
         }
         const std::string_view name(dirent->name, dirent->namelen);
-        if (ShouldFilterTrackedHiddenDirentInode(uid, dirent->ino, name) ||
+        if (ShouldFilterTrackedHiddenDirentInode(uid, ListingRecordNodeId(data + offset, true),
+                                                 name) ||
             HiddenPathPolicy::ShouldFilterHiddenRootDirent(uid, ino, name, requireParentMatch)) {
             removed++;
         } else {
@@ -233,10 +237,12 @@ bool BuildFilteredDirentplusPayloadForParentPath(const char* data, size_t size, 
             return false;
         }
         const std::string_view name(dirent->name, dirent->namelen);
-        if (ShouldFilterDirentForParentPath(uid, parentPath, dirent->ino, name)) {
+        if (ShouldFilterDirentForParentPath(uid, parentPath,
+                                            ListingRecordNodeId(data + offset, true), name)) {
             removed++;
             if (removedEntries != nullptr) {
-                removedEntries->push_back(FilteredDirentMatch{std::string(name), dirent->ino});
+                removedEntries->push_back(FilteredDirentMatch{
+                    std::string(name), ListingRecordNodeId(data + offset, true)});
             }
         } else {
             out->insert(out->end(), data + offset, data + offset + recordSize);

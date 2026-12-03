@@ -23,6 +23,14 @@ struct FilteredDirentMatch {
     uint64_t ino = 0;
 };
 
+// The FUSE nodeid a listing record names (0 when the record carries none). record points at a
+// fuse_direntplus (plus) or a fuse_dirent.
+inline uint64_t ListingRecordNodeId(const char* record, bool plus) {
+    const auto* dirent =
+        reinterpret_cast<const fuse_dirent*>(plus ? record + kFuseEntryOutWireSize : record);
+    return dirent->ino;
+}
+
 class DirentFilter final {
    public:
     static bool BuildFilteredDirentPayload(const char* data, size_t size, uint32_t uid,
