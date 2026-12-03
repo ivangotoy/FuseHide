@@ -1720,10 +1720,10 @@ void ArmHiddenErrorRemap(fuse_req_t req, int err, const char* opName) {
         if (const auto tracking = CurrentTracking()) {
             std::lock_guard<std::mutex> lock(tracking->mutex);
             UidErrRemapState& state = tracking->uidErrRemap[uid];
-            state.armed = {};
             state.baselineErr = err;
             state.expiresAt = std::chrono::steady_clock::now() + std::chrono::seconds(2);
             state.pendingCount = std::min<uint32_t>(state.pendingCount + 1, 8);
+            ArmUidErrRemapTarget(state, {}, state.pendingCount - 1);  // no name: any target
         }
     }
     DebugLogPrint(4, "Runtime", "%s arm hidden errno remap req=%p unique=%lu baseline=%d", opName,
@@ -1745,8 +1745,10 @@ void ArmHiddenCreateLeakRemap(fuse_req_t req, const char* opName) {
         state.expiresAt = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         state.pendingCount = std::min<uint32_t>(state.pendingCount + 1, 8);
         // armed from fuse_reply_entry of a lookup: this thread still holds its parent and name
-        state.armed = {gInPfLookup ? gCurrentLookupParentInode : 0,
-                       gInPfLookup ? std::string(gCurrentLookupName) : std::string()};
+        ArmUidErrRemapTarget(state,
+                             {gInPfLookup ? gCurrentLookupParentInode : 0,
+                              gInPfLookup ? std::string(gCurrentLookupName) : std::string()},
+                             state.pendingCount - 1);
     }
     DebugLogPrint(4, "Runtime", "%s arm create leak remap uid=%u baseline=%d", opName,
                   static_cast<unsigned>(uid), EPERM);

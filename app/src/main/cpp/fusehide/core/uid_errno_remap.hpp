@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace fusehide {
 
@@ -35,17 +36,42 @@ struct UidErrRemapState {
     uint32_t pendingCount = 0;
     // the hidden lookup that armed the remap (empty name when the arming site has none)
     RemapTarget armed;
+    // earlier armed names still pending in the same window (at most pendingCount of them)
+    std::vector<RemapTarget> earlierArmed;
 };
+
+// Records a new arming target; keep = how many earlier arms are still pending.
+inline void ArmUidErrRemapTarget(UidErrRemapState& state, RemapTarget target, size_t keep) {
+    if (keep > 0)
+        state.earlierArmed.push_back(std::move(state.armed));
+    while (state.earlierArmed.size() > keep)
+        state.earlierArmed.erase(state.earlierArmed.begin());
+    state.armed = std::move(target);
+}
 
 // Returns the errno to report in place of err (0 = keep err) and uses up one pending remap.
 // requestTargets/count name the targets of the request being answered (count 0 = unknown).
 // *erase tells the caller to drop the state.
 inline int ConsumeUidErrRemap(UidErrRemapState& state, std::chrono::steady_clock::time_point now,
                               const RemapTarget* requestTargets, size_t count, bool* erase) {
-    (void)requestTargets;
-    (void)count;
+    // A reply about other names than the armed one is not the hidden name's leak: leave it, and
+    // the remap, alone. Either side unknown keeps the uid-wide fallback.
+    const auto matches = [&](const RemapTarget& armed) {
+        if (armed.name.empty())
+            return true;
+        for (size_t i = 0; i < count; ++i) {
+            if (requestTargets[i].parent == armed.parent && requestTargets[i].name == armed.name)
+                return true;
+        }
+        return false;
+    };
+    bool aboutArmedName = count == 0 || matches(state.armed);
+    for (const auto& earlier : state.earlierArmed) {
+        aboutArmedName = aboutArmedName || matches(earlier);
+    }
     int baseline = 0;
-    if (state.expiresAt >= now && state.baselineErr > 0 && state.pendingCount > 0) {
+    if (aboutArmedName && state.expiresAt >= now && state.baselineErr > 0 &&
+        state.pendingCount > 0) {
         baseline = state.baselineErr;
         state.pendingCount--;
     }
