@@ -41,6 +41,22 @@ bool IsHexGroups(std::string_view value, std::initializer_list<size_t> groups) {
     return pos == value.size();
 }
 
+// vold's id of a public volume without a filesystem UUID: public:<major>,<minor>.
+bool IsVoldPublicId(std::string_view value) {
+    constexpr std::string_view prefix = "public:";
+    if (!value.starts_with(prefix))
+        return false;
+    value.remove_prefix(prefix.size());
+    const size_t comma = value.find(',');
+    if (comma == std::string_view::npos || comma == 0 || comma + 1 == value.size())
+        return false;
+    for (size_t i = 0; i < value.size(); ++i) {
+        if (i != comma && (value[i] < '0' || value[i] > '9'))
+            return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 std::optional<uint32_t> AndroidUserIdFromName(std::string_view name) {
@@ -57,10 +73,18 @@ std::optional<uint32_t> AndroidUserIdFromName(std::string_view name) {
 }
 
 std::optional<uint32_t> EmulatedUserIdForRoot(std::string_view root) {
-    constexpr std::string_view prefix = "/storage/emulated/";
+    // /storage/emulated/<user>, or an adopted volume's /storage/<36-char fsUuid>/<user>
+    constexpr std::string_view prefix = "/storage/";
     if (!root.starts_with(prefix))
         return std::nullopt;
-    return AndroidUserIdFromName(root.substr(prefix.size()));
+    const std::string_view rest = root.substr(prefix.size());
+    const size_t slash = rest.find('/');
+    if (slash == std::string_view::npos)
+        return std::nullopt;
+    const std::string_view volume = rest.substr(0, slash);
+    if (volume != "emulated" && !IsHexGroups(volume, {8, 4, 4, 4, 12}))
+        return std::nullopt;
+    return AndroidUserIdFromName(rest.substr(slash + 1));
 }
 
 bool IsEmulatedUserRoot(std::string_view root) {
@@ -117,15 +141,22 @@ std::optional<std::string_view> VisibleStorageRootForPath(std::string_view path)
         return std::nullopt;
     }
 
-    // Public volumes mount at /storage/<fsUuid>: XXXX-XXXX (vfat, exFAT), a 16-digit serial
-    // (NTFS) or a full 8-4-4-4-12 UUID (ext4, f2fs). Only those hex-and-dash shapes count.
+    // Public volumes (vold PublicVolume: vfat/exFAT only) mount at /storage/<fsUuid>, XXXX-XXXX, or
+    // without a UUID at /storage/public:<major>,<minor>. An adopted volume's emulated storage is
+    // /storage/<8-4-4-4-12 fsUuid>/<user>. A 16-hex-digit serial or a 36-character UUID without a
+    // user child are OEM public-volume shapes stock vold does not produce; they stay recognised.
     constexpr std::string_view prefix = "/storage/";
     if (!path.starts_with(prefix))
         return std::nullopt;
     const size_t nameEnd = std::min(path.find('/', prefix.size()), path.size());
     const std::string_view volume = path.substr(prefix.size(), nameEnd - prefix.size());
+    if (IsHexGroups(volume, {8, 4, 4, 4, 12}) && nameEnd < path.size()) {
+        const size_t userEnd = std::min(path.find('/', nameEnd + 1), path.size());
+        if (AndroidUserIdFromName(path.substr(nameEnd + 1, userEnd - nameEnd - 1)))
+            return path.substr(0, userEnd);
+    }
     if (IsHexGroups(volume, {4, 4}) || IsHexGroups(volume, {16}) ||
-        IsHexGroups(volume, {8, 4, 4, 4, 12}))
+        IsHexGroups(volume, {8, 4, 4, 4, 12}) || IsVoldPublicId(volume))
         return path.substr(0, nameEnd);
     return std::nullopt;
 }
