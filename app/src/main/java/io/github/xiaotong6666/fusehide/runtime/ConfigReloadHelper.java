@@ -329,21 +329,25 @@ final class ConfigReloadHelper {
         if ((active != null && token.equals(active.token) && pending == null)
                 || (pending != null && token.equals(pending.token))) return;
         mainHandler.removeCallbacks(configRetryRunnable);
-        Request next = new Request(++generation, "explicit", token);
+        enqueue(new Request(++generation, "explicit", token));
+    }
+
+    private void enqueue(Request next) {
         if (active == null) {
             dispatch(next);
-        } else {
-            // At most one waiting reload. The current worker may finish an in-flight
-            // native call, but it cannot apply anything after the newer request runs.
-            if (pending != null && pending.finished.compareAndSet(false, true)) {
-                try {
-                    sendConfigStatus(appContext, pending.token, false, "superseded");
-                } catch (Exception error) {
-                    LOGGER.w("send superseded config status", error);
-                }
-            }
-            pending = next;
+            return;
         }
+        // At most one waiting reload, always the newest: every request bumps the generation,
+        // so an older waiting one could only be superseded. The current worker may finish an
+        // in-flight native call, but it cannot apply anything after the newer request runs.
+        if (pending != null && pending.finished.compareAndSet(false, true) && pending.token != null) {
+            try {
+                sendConfigStatus(appContext, pending.token, false, "superseded");
+            } catch (Exception error) {
+                LOGGER.w("send superseded config status", error);
+            }
+        }
+        pending = next;
     }
 
     /**
@@ -352,12 +356,7 @@ final class ConfigReloadHelper {
      */
     void requestObservedReload() {
         mainHandler.removeCallbacks(configRetryRunnable);
-        Request next = new Request(++generation, "observer", null);
-        if (active == null) {
-            dispatch(next);
-        } else if (pending == null) {
-            pending = next;
-        }
+        enqueue(new Request(++generation, "observer", null));
     }
 
     void onSystemStateChanged(String action) {
