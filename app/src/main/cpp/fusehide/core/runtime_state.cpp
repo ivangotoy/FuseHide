@@ -17,6 +17,7 @@
 #include "fusehide/core/invalidation_admission.hpp"
 #include "fusehide/hooks/callback_coverage.hpp"
 #include "fusehide/filters/sensitive_direntplus_cache.hpp"
+#include "fusehide/policy/casefold_alias.hpp"
 
 #include <condition_variable>
 #include <map>
@@ -671,8 +672,12 @@ bool IsVisibleStorageRootPath(std::string_view path) {
     return root && path == *root;
 }
 
-bool MatchesCanonicalCandidate(std::string_view name,
+bool MatchesCanonicalCandidate(std::string_view rawName,
                                const std::unordered_set<std::string>& canonicalNames) {
+    // canonical names have casefold aliases folded (path_policy.cpp FoldAsciiForMatch)
+    const std::string folded =
+        HasCasefoldAsciiAlias(rawName) ? FoldCasefoldAsciiAliases(rawName) : std::string();
+    const std::string_view name = folded.empty() ? rawName : std::string_view(folded);
     for (const auto& canonical : canonicalNames) {
         if (PathEqualsForFuseLookup(name, canonical)) {
             return true;

@@ -14,6 +14,8 @@
 
 #include "fusehide/policy/path_policy.hpp"
 
+#include "fusehide/policy/casefold_alias.hpp"
+
 namespace fusehide {
 
 std::optional<std::string_view> VisibleStorageRootForPath(std::string_view path) {
@@ -48,6 +50,8 @@ void FoldAsciiForMatch(std::string* value) {
     if (value == nullptr) {
         return;
     }
+    if (HasCasefoldAsciiAlias(*value))
+        *value = FoldCasefoldAsciiAliases(*value);
     for (char& ch : *value) {
         const auto byte = static_cast<unsigned char>(ch);
         if (byte < 0x80u) {
