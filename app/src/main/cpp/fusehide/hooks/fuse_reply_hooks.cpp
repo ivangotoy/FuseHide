@@ -62,6 +62,11 @@ nlink_t VisibleDirNlink(const CompiledHideRule& rule, const std::string& path, n
         DirNlinkWithoutHiddenChildren(rule, path, static_cast<uint32_t>(nlink), children));
 }
 
+uint32_t VisibleDirNlinkForRecord(const CompiledHideRule& rule, const std::string& path,
+                                  uint32_t nlink) {
+    return static_cast<uint32_t>(VisibleDirNlink(rule, path, static_cast<nlink_t>(nlink)));
+}
+
 bool IsFirstComponentOfHiddenRelativePath(uint32_t uid, std::string_view name) {
     if (name.empty() || name.find('/') != std::string_view::npos) {
         return false;
@@ -572,13 +577,16 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
     // AOSP readdirplus calls fuse_add_direntry_plus(), not fuse_reply_entry().
     // Otherwise an unrestricted UID can populate a long-lived positive dentry
     // for a target hidden from another UID. Only touch verified plus payloads
-    // for a tracked parent; preserve names, cookies and inode attributes.
+    // for a tracked parent; preserve names and cookies. The kernel stores a record's attrs
+    // whatever its attr_valid, so a hidden target's parent carries the st_nlink the
+    // caller may see.
     if (filterReaddirplus && filterIno != 0 && replyBuf != nullptr && replySize != 0) {
         const auto parentPath = LookupTrackedPathForInode(filterIno);
         if (parentPath.has_value()) {
             std::vector<char> uncached;
             size_t uncachedCount = 0;
-            if (BuildUncachedSensitiveDirentplusPayload(replyBuf, replySize, *parentPath, &uncached,
+            if (BuildUncachedSensitiveDirentplusPayload(replyBuf, replySize, *parentPath, filterUid,
+                                                        &VisibleDirNlinkForRecord, &uncached,
                                                         &uncachedCount)) {
                 filteredStorage = std::move(uncached);
                 replyBuf = filteredStorage.data();

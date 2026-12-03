@@ -59,23 +59,24 @@ bool FuseDirentplusRecordSize(const fuse_dirent* dirent, size_t available, size_
 }
 
 bool BuildUncachedSensitiveDirentplusPayload(const char* data, size_t size,
-                                             std::string_view parentPath, std::vector<char>* out,
+                                             std::string_view parentPath, uint32_t uid,
+                                             VisibleDirNlinkFn visibleNlink, std::vector<char>* out,
                                              size_t* uncachedCount) {
     if (data == nullptr || size == 0 || parentPath.empty() || out == nullptr ||
-        uncachedCount == nullptr) {
+        uncachedCount == nullptr || visibleNlink == nullptr) {
         return false;
     }
     const auto anyRule = RuleForAnyPackage();
     if (!anyRule)
         return false;
+    std::shared_ptr<const CompiledHideRule> uidRule;
+    if (uid != 0 && HiddenPathPolicy::IsTestHiddenUid(uid))
+        uidRule = BorrowHideRuleForUid(uid);
 
-    return CopyUncachedSensitiveDirentplus(
-        std::span<const char>(data, size), out, uncachedCount, [&](std::string_view name) {
-            const std::string path = HiddenPathPolicy::JoinPathComponent(parentPath, name);
-            // a hidden target's parent too: its cached attrs would carry the hidden st_nlink
-            return HiddenPathPolicy::IsAnyHiddenSubtreePath(*anyRule, path) ||
-                   IsParentOfExactHiddenTargetPath(*anyRule, path);
-        });
+    // a hidden target's parent too: its cached attrs would carry the hidden st_nlink
+    return RewriteSensitiveDirentplusPage(std::span<const char>(data, size), parentPath,
+                                          anyRule.get(), uidRule.get(), visibleNlink, out,
+                                          uncachedCount);
 }
 
 bool ShouldFilterTrackedHiddenDirentInode(uint32_t uid, uint64_t childIno, std::string_view name) {

@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "fusehide/policy/path_policy.hpp"
+
+#include <sys/stat.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -51,23 +55,40 @@ inline std::optional<uint64_t> FindUserRootDirentplusNodeId(std::span<const char
     return at == input.size() ? found : std::nullopt;
 }
 
+// How one READDIRPLUS record goes out: uncache zeroes its entry/attr validity, nlink is the
+// st_nlink it carries (the record's own value when unchanged).
+struct DirentplusRecordEdit {
+    bool uncache;
+    uint32_t nlink;
+};
+
 // FUSE UAPI: fuse_direntplus = fuse_entry_out (128 bytes) + fuse_dirent.
-// entry_valid/attr_valid and their nsec portions begin at offsets 16/24/32/36.
+// entry_valid/attr_valid and their nsec portions begin at offsets 16/24/32/36; the record's
+// fuse_attr starts at 40, so its mode is at 100 and its nlink at 104.
 // Called only for known READDIRPLUS buffers; never try to classify arbitrary
 // reply_buf bytes as direntplus. First validate the entire payload.
-template <typename MatchesName>
+// planRecord(name, mode, nlink) returns the DirentplusRecordEdit for each record.
+template <typename PlanRecord>
 bool CopyUncachedSensitiveDirentplus(std::span<const char> input, std::vector<char>* output,
-                                     size_t* changed, MatchesName&& matchesName) {
+                                     size_t* changed, PlanRecord&& planRecord) {
     constexpr size_t kEntryOut = 128;
     constexpr size_t kDirentHeader = 24;
     constexpr size_t kHeader = kEntryOut + kDirentHeader;
     constexpr size_t kValidityOffset = 16;
     constexpr size_t kValiditySize = 24;
+    constexpr size_t kModeOffset = 100;
+    constexpr size_t kNlinkOffset = 104;
     static_assert(kValidityOffset + kValiditySize <= kEntryOut);
+    static_assert(kNlinkOffset + sizeof(uint32_t) <= kEntryOut);
     if (input.empty() || output == nullptr || changed == nullptr)
         return false;
 
-    std::vector<size_t> offsets;
+    struct PlannedEdit {
+        size_t record;
+        DirentplusRecordEdit edit;
+        bool nlinkChanged;
+    };
+    std::vector<PlannedEdit> edits;
     size_t at = 0;
     while (at < input.size()) {
         const size_t remaining = input.size() - at;
@@ -83,18 +104,51 @@ bool CopyUncachedSensitiveDirentplus(std::span<const char> input, std::vector<ch
         const std::string_view name(input.data() + at + kHeader, len);
         if (name.find('/') != std::string_view::npos || name.find('\0') != std::string_view::npos)
             return false;
-        if (matchesName(name))
-            offsets.push_back(at);
+        uint32_t mode = 0;
+        uint32_t nlink = 0;
+        std::memcpy(&mode, input.data() + at + kModeOffset, sizeof(mode));
+        std::memcpy(&nlink, input.data() + at + kNlinkOffset, sizeof(nlink));
+        const DirentplusRecordEdit edit = planRecord(name, mode, nlink);
+        if (edit.uncache || edit.nlink != nlink)
+            edits.push_back({at, edit, edit.nlink != nlink});
         at += kHeader + padded;
     }
-    if (at != input.size() || offsets.empty())
+    if (at != input.size() || edits.empty())
         return false;
 
     output->assign(input.begin(), input.end());
-    for (const size_t record : offsets)
-        std::memset(output->data() + record + kValidityOffset, 0, kValiditySize);
-    *changed = offsets.size();
+    for (const PlannedEdit& planned : edits) {
+        if (planned.edit.uncache)
+            std::memset(output->data() + planned.record + kValidityOffset, 0, kValiditySize);
+        if (planned.nlinkChanged)
+            std::memcpy(output->data() + planned.record + kNlinkOffset, &planned.edit.nlink,
+                        sizeof(planned.edit.nlink));
+    }
+    *changed = edits.size();
     return true;
+}
+
+// The READDIRPLUS page of directory parentPath as it goes out to a caller whose rule is uidRule
+// (null: nothing hidden from the caller); anyRule is the union of all rules.
+// visibleNlink(rule, childPath, nlink) is the st_nlink of directory childPath without the
+// subdirectories rule hides. Returns false when nothing changes.
+template <typename VisibleNlink>
+bool RewriteSensitiveDirentplusPage(std::span<const char> page, std::string_view parentPath,
+                                    const CompiledHideRule* anyRule,
+                                    const CompiledHideRule* uidRule, VisibleNlink&& visibleNlink,
+                                    std::vector<char>* out, size_t* changed) {
+    if (anyRule == nullptr || parentPath.empty())
+        return false;
+    return CopyUncachedSensitiveDirentplus(
+        page, out, changed, [&](std::string_view name, uint32_t mode, uint32_t nlink) {
+            const std::string path = HiddenPathPolicy::JoinPathComponent(parentPath, name);
+            const DirentplusRecordPlan plan =
+                PlanDirentplusRecord(anyRule, uidRule, path, S_ISDIR(mode));
+            const uint32_t sent = plan.adjustNlink && uidRule != nullptr
+                                      ? visibleNlink(*uidRule, path, nlink)
+                                      : nlink;
+            return DirentplusRecordEdit{plan.uncache, sent};
+        });
 }
 
 }  // namespace fusehide

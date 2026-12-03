@@ -472,6 +472,16 @@ bool IsHideAffectedPath(const CompiledHideRule& rule, std::string_view path) {
            IsParentOfExactHiddenTargetPathForRule(rule, path);
 }
 
+DirentplusRecordPlan PlanDirentplusRecord(const CompiledHideRule* anyRule,
+                                          const CompiledHideRule* uidRule, const std::string& path,
+                                          bool isDirectory) {
+    (void)uidRule;
+    (void)isDirectory;
+    if (anyRule == nullptr)
+        return {false, false};
+    return {IsHideAffectedPath(*anyRule, path), false};
+}
+
 bool HiddenPathPolicy::IsConfiguredHiddenRootEntryName(std::string_view name) {
     const auto rule = RuleForAnyPackage();
     return rule != nullptr && IsConfiguredHiddenRootEntryNameForRule(*rule, name);

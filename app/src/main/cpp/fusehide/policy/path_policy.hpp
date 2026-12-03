@@ -95,6 +95,18 @@ struct DirAttrPlan {
 DirAttrPlan PlanDirAttrReply(const CompiledHideRule* anyRule, const CompiledHideRule* uidRule,
                              const std::string* path, bool isDirectory, bool setattrReply);
 
+// How a READDIRPLUS record for child path goes out. The kernel stores a record's attrs in the
+// child's inode whatever its attr_valid (fuse_direntplus_link), where any uid's statx with
+// AT_STATX_DONT_SYNC reads them: a hide-affected child is never cached (uncache), and a directory
+// parent of a target the caller's own rule hides carries the reduced st_nlink (adjustNlink).
+struct DirentplusRecordPlan {
+    bool uncache;
+    bool adjustNlink;
+};
+DirentplusRecordPlan PlanDirentplusRecord(const CompiledHideRule* anyRule,
+                                          const CompiledHideRule* uidRule, const std::string& path,
+                                          bool isDirectory);
+
 // A tracked path whose cached kernel state must be dropped when the rules change: a hidden
 // subtree path, or a parent whose st_nlink counts a hidden target.
 bool IsHideAffectedPath(const CompiledHideRule& rule, std::string_view path);

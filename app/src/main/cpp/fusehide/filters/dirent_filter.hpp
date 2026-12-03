@@ -41,9 +41,14 @@ bool FuseDirentplusRecordSize(const fuse_dirent* dirent, size_t available, size_
 // READDIRPLUS can install positive dentries into the kernel without ever
 // calling fuse_reply_entry(). The dcache is shared by all UIDs, so even
 // entries visible to this caller must not be cached if another UID hides them.
+// uid is the caller the page goes to (0: unknown); visibleNlink gives a directory's st_nlink
+// without the subdirectories a rule hides.
 // Return false for non-plus, malformed, or unchanged pages.
+using VisibleDirNlinkFn = uint32_t (*)(const CompiledHideRule& rule, const std::string& path,
+                                       uint32_t nlink);
 bool BuildUncachedSensitiveDirentplusPayload(const char* data, size_t size,
-                                             std::string_view parentPath, std::vector<char>* out,
+                                             std::string_view parentPath, uint32_t uid,
+                                             VisibleDirNlinkFn visibleNlink, std::vector<char>* out,
                                              size_t* uncachedCount);
 
 bool ShouldFilterTrackedHiddenDirentInode(uint32_t uid, uint64_t childIno, std::string_view name);
