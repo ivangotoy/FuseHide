@@ -750,11 +750,11 @@ std::vector<std::pair<uint64_t, std::string>> SnapshotTrackedPaths(SessionToken 
 void ResetSessionRuleTracking(SessionToken token);
 void ForgetTrackedInode(SessionToken token, uint64_t ino, const char* reason);
 // Whether a MediaProvider reply naming a hidden-marked node id under path refutes the mark.
+// Without the NodeDeleted hook a node id is a reusable address and a mark can outlive its node; a
+// reply naming the id under a path no rule hides shows the mark is stale. With the hook, marks are
+// dropped at node destruction and a reply is not needed (nor trusted) to refute them.
 inline bool MarkRefutedByReply(bool nodeDeletedHooked, bool marked, bool pathHiddenByAnyRule) {
-    (void)nodeDeletedHooked;
-    (void)marked;
-    (void)pathHiddenByAnyRule;
-    return false;
+    return !nodeDeletedHooked && marked && !pathHiddenByAnyRule;
 }
 // MediaProvider just named node ino under path: drop the node's hidden marks when the reply
 // refutes them (MarkRefutedByReply). Returns whether it did.
