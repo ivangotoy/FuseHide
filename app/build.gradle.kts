@@ -102,6 +102,10 @@ android {
             )
         }
     }
+    testOptions {
+        // JVM tests construct android.* stand-ins (ContextWrapper, IntentFilter)
+        unitTests.isReturnDefaultValues = true
+    }
     buildFeatures {
         compose = true
         buildConfig = true

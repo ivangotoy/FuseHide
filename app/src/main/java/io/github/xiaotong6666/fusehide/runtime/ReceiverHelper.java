@@ -29,6 +29,9 @@ import java.util.List;
 final class ReceiverHelper {
     private static final Logger LOGGER = new Logger("Runtime");
 
+    static final String SENDER_PERMISSION =
+            io.github.xiaotong6666.fusehide.BuildConfig.APPLICATION_ID + ".permission.REFRESH_DEBUG_LOGGING";
+
     private final Context context;
     private final int sdkInt;
     private final List<BroadcastReceiver> registered = new ArrayList<>();
@@ -46,14 +49,23 @@ final class ReceiverHelper {
         // Track the attempt before entering Android: registration may throw after
         // the local receiver dispatcher has already been allocated.
         registered.add(receiver);
+        // Exported receivers (config reload, applied-config query, status) accept only senders
+        // holding FuseHide's signature permission: the FuseHide app itself.
+        final String senderPermission = exported ? SENDER_PERMISSION : null;
         if (sdkInt >= 33) {
             context.registerReceiver(
-                    receiver, filter, exported ? Context.RECEIVER_EXPORTED : Context.RECEIVER_NOT_EXPORTED);
+                    receiver,
+                    filter,
+                    senderPermission,
+                    null,
+                    exported ? Context.RECEIVER_EXPORTED : Context.RECEIVER_NOT_EXPORTED);
         } else {
             ContextCompat.registerReceiver(
                     context,
                     receiver,
                     filter,
+                    senderPermission,
+                    null,
                     exported ? ContextCompat.RECEIVER_EXPORTED : ContextCompat.RECEIVER_NOT_EXPORTED);
         }
     }
