@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "fusehide/hooks/wrappers.hpp"
+#include "fusehide/jni/modified_utf8.hpp"
 #include "fusehide/runtime/native_runtime.hpp"
 
 #include <chrono>
@@ -31,7 +32,7 @@ std::vector<std::string> JStringArrayToVector(JNIEnv* env, jobjectArray values) 
         }
         const char* chars = env->GetStringUTFChars(value, nullptr);
         if (chars != nullptr) {
-            out.emplace_back(chars);
+            out.emplace_back(fusehide::ConfigStringFromModifiedUtf8(chars));
             env->ReleaseStringUTFChars(value, chars);
         }
         env->DeleteLocalRef(value);
@@ -70,7 +71,8 @@ jobjectArray VectorToJavaStringArray(JNIEnv* env, const std::vector<std::string>
     jobjectArray array =
         env->NewObjectArray(static_cast<jsize>(values.size()), stringClass, nullptr);
     for (jsize i = 0; i < static_cast<jsize>(values.size()); ++i) {
-        jstring value = env->NewStringUTF(values[static_cast<size_t>(i)].c_str());
+        jstring value = env->NewStringUTF(
+            fusehide::ModifiedUtf8FromConfigString(values[static_cast<size_t>(i)]).c_str());
         env->SetObjectArrayElement(array, i, value);
         env->DeleteLocalRef(value);
     }
