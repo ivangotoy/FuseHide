@@ -475,10 +475,11 @@ bool IsHideAffectedPath(const CompiledHideRule& rule, std::string_view path) {
 std::optional<std::string> DirAttrReplyPath(const std::optional<std::string>& trackedPath,
                                             const LowerDirStat& lastLstat, uint64_t ino,
                                             uint64_t dev) {
-    (void)lastLstat;
-    (void)ino;
-    (void)dev;
-    return trackedPath;
+    if (trackedPath.has_value())
+        return trackedPath;
+    if (lastLstat.path.empty() || lastLstat.ino != ino || lastLstat.dev != dev)
+        return std::nullopt;
+    return lastLstat.path;
 }
 
 DirentplusRecordPlan PlanDirentplusRecord(const CompiledHideRule* anyRule,
