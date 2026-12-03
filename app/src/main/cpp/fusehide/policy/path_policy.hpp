@@ -69,4 +69,30 @@ bool IsParentOfExactHiddenTargetPath(std::string_view path);
 // never resolves a UID or touches PackageManager/JNI.
 bool IsParentOfExactHiddenTargetPath(const CompiledHideRule& rule, std::string_view path);
 
+struct DirChild {
+    std::string_view name;
+    bool isDirectory;
+};
+// st_nlink of directory dirPath as a uid with rule should see it: a directory's link count is 2
+// plus its subdirectories, so each hidden subdirectory is taken off (never below 2). A count
+// below 2 (file systems that do not count links) is returned unchanged.
+uint32_t DirNlinkWithoutHiddenChildren(const CompiledHideRule& rule, std::string_view dirPath,
+                                       uint32_t nlink, const std::vector<DirChild>& children);
+
+// How an attr reply for a directory must go out. The kernel caches attrs per inode for every uid,
+// so a parent of any rule's hidden target is never cached (uncache), and its st_nlink is reduced
+// only for a uid whose own rule hides the target (adjustNlink). A directory whose path is not known
+// (pf_setattr replies, untracked inodes) is never cached either, so the next stat comes through
+// pf_getattr. anyRule is the union of all rules, uidRule the caller's rule; either may be null.
+struct DirAttrPlan {
+    bool uncache;
+    bool adjustNlink;
+};
+DirAttrPlan PlanDirAttrReply(const CompiledHideRule* anyRule, const CompiledHideRule* uidRule,
+                             const std::string* path, bool isDirectory);
+
+// A tracked path whose cached kernel state must be dropped when the rules change: a hidden
+// subtree path, or a parent whose st_nlink counts a hidden target.
+bool IsHideAffectedPath(const CompiledHideRule& rule, std::string_view path);
+
 }  // namespace fusehide

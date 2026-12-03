@@ -438,6 +438,36 @@ bool IsParentOfExactHiddenTargetPathForRule(const CompiledHideRule& rule, std::s
 
 }  // namespace
 
+uint32_t DirNlinkWithoutHiddenChildren(const CompiledHideRule& rule, std::string_view dirPath,
+                                       uint32_t nlink, const std::vector<DirChild>& children) {
+    if (nlink < 2)
+        return nlink;
+    uint32_t hidden = 0;
+    for (const auto& child : children) {
+        if (child.isDirectory &&
+            IsExactHiddenTargetPathForRule(
+                rule, HiddenPathPolicy::JoinPathComponent(dirPath, child.name)))
+            ++hidden;
+    }
+    return nlink - std::min(hidden, nlink - 2);
+}
+
+DirAttrPlan PlanDirAttrReply(const CompiledHideRule* anyRule, const CompiledHideRule* uidRule,
+                             const std::string* path, bool isDirectory) {
+    if (!isDirectory)
+        return {false, false};
+    if (path == nullptr)
+        return {true, false};
+    if (anyRule == nullptr || !IsParentOfExactHiddenTargetPathForRule(*anyRule, *path))
+        return {false, false};
+    return {true, uidRule != nullptr && IsParentOfExactHiddenTargetPathForRule(*uidRule, *path)};
+}
+
+bool IsHideAffectedPath(const CompiledHideRule& rule, std::string_view path) {
+    return IsAnyHiddenSubtreePathForRule(rule, path) ||
+           IsParentOfExactHiddenTargetPathForRule(rule, path);
+}
+
 bool HiddenPathPolicy::IsConfiguredHiddenRootEntryName(std::string_view name) {
     const auto rule = RuleForAnyPackage();
     return rule != nullptr && IsConfiguredHiddenRootEntryNameForRule(*rule, name);

@@ -21,8 +21,46 @@
 #include "fusehide/filters/reply_buf_filter.hpp"
 #include "fusehide/policy/path_policy.hpp"
 
+#include <dirent.h>
+#include <sys/stat.h>
+
 namespace fusehide {
 namespace {
+
+// st_nlink of a lower directory without the subdirectories rule hides. MediaProvider's own mount
+// namespace sees /storage/... as the lower file system (pf_getattr lstat()s the same path), so
+// listing it here never re-enters FUSE.
+nlink_t VisibleDirNlink(const CompiledHideRule& rule, const std::string& path, nlink_t nlink) {
+    const int savedErrno = errno;
+    DIR* dir = opendir(path.c_str());
+    if (dir == nullptr) {
+        errno = savedErrno;
+        return nlink;
+    }
+    std::vector<std::string> names;
+    std::vector<bool> isDirectory;
+    while (const dirent* entry = readdir(dir)) {
+        const std::string_view name(entry->d_name);
+        if (name == "." || name == "..")
+            continue;
+        bool directory = entry->d_type == DT_DIR;
+        if (entry->d_type == DT_UNKNOWN) {
+            struct stat st {};
+            directory = fstatat(dirfd(dir), entry->d_name, &st, AT_SYMLINK_NOFOLLOW) == 0 &&
+                        S_ISDIR(st.st_mode);
+        }
+        names.emplace_back(name);
+        isDirectory.push_back(directory);
+    }
+    closedir(dir);
+    errno = savedErrno;
+    std::vector<DirChild> children;
+    children.reserve(names.size());
+    for (size_t i = 0; i < names.size(); ++i)
+        children.push_back({names[i], isDirectory[i]});
+    return static_cast<nlink_t>(
+        DirNlinkWithoutHiddenChildren(rule, path, static_cast<uint32_t>(nlink), children));
+}
 
 bool IsFirstComponentOfHiddenRelativePath(uint32_t uid, std::string_view name) {
     if (name.empty() || name.find('/') != std::string_view::npos) {
@@ -233,6 +271,8 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
     // https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/android14-release/jni/FuseDaemon.cpp#889
     // https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/android14-release/jni/FuseDaemon.cpp#912
     // https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/android14-release/jni/FuseDaemon.cpp#1909
+    std::optional<std::string> hiddenParentDirEntryPath;
+    bool adjustEntryNlink = false;
     if (e != nullptr && gCurrentLookupParentInode != 0 && !gCurrentLookupName.empty()) {
         std::optional<std::string> childPath;
         if (const auto parentPath = LookupTrackedPathForInode(gCurrentLookupParentInode);
@@ -284,6 +324,13 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
                 DebugLogPrint(4, "FUSE", "remember recent hidden parent uid=%u path=%s",
                               static_cast<unsigned>(uid), DebugPreview(*childPath).c_str());
             }
+            const auto plan = PlanDirAttrReply(RuleForAnyPackage().get(),
+                                               BorrowHideRuleForUid(uid).get(), &*childPath,
+                                               S_ISDIR(e->attr.st_mode));
+            if (plan.uncache) {
+                hiddenParentDirEntryPath = *childPath;
+                adjustEntryNlink = plan.adjustNlink;
+            }
         }
     }
     if (e != nullptr && forceUncachedReplyEntry && replyEntry == e) {
@@ -295,6 +342,20 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
                       req ? (unsigned long)req->unique : 0UL, InodePath(e->ino).c_str(),
                       gTrackRootHiddenLookup ? 1 : 0, gTrackHiddenSubtreeLookup ? 1 : 0,
                       exactHiddenTargetReplyEntry ? 1 : 0);
+    }
+    // A parent of a hidden target: its st_nlink counts the hidden subdirectories. The kernel caches
+    // attrs per inode for every uid, so no uid's reply may be cached, and a uid the target is
+    // hidden from gets the count without them.
+    if (e != nullptr && hiddenParentDirEntryPath.has_value()) {
+        if (replyEntry == e) {
+            patchedEntry = *e;
+            replyEntry = &patchedEntry;
+        }
+        patchedEntry.attr_timeout = 0.0;
+        if (adjustEntryNlink)
+            patchedEntry.attr.st_nlink =
+                VisibleDirNlink(*BorrowHideRuleForUid(RuntimeState::ReqUid(req)),
+                                *hiddenParentDirEntryPath, e->attr.st_nlink);
     }
     int ret = fn ? fn(req, replyEntry) : -1;
     const std::string replyIno = replyEntry != nullptr ? InodePath(replyEntry->ino) : "(null)";
@@ -325,9 +386,29 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
 extern "C" int WrappedReplyAttr(fuse_req_t req, const struct stat* attr, double timeout) {
     const ScopedFuseRequestSession scopedSession(req);
     const auto fn = gOriginalReplyAttr.get();
-    const double replyTimeout = gZeroAttrCacheForCurrentGetattr ? 0.0 : timeout;
+    double replyTimeout = gZeroAttrCacheForCurrentGetattr ? 0.0 : timeout;
     if (gZeroAttrCacheForCurrentGetattr) {
         DebugLogPrint(4, "FUSE", "disable attr cache req=%p timeout=%.2le", req, replyTimeout);
+    }
+    // A parent of a hidden target: never cache its attrs (the kernel shares them across uids),
+    // and drop the hidden subdirectories from st_nlink for a uid they are hidden from. Outside
+    // pf_getattr this is a pf_setattr reply, whose inode is unknown here.
+    struct stat patchedAttr {};
+    if (attr != nullptr && S_ISDIR(attr->st_mode)) {
+        std::optional<std::string> path;
+        if (gInPfGetattr && gPfGetattrIno != 0)
+            path = LookupTrackedPathForInode(gPfGetattrIno);
+        const CompiledHideRule* uidRule =
+            gInPfGetattr ? BorrowHideRuleForUid(gPfGetattrUid).get() : nullptr;
+        const auto plan = PlanDirAttrReply(RuleForAnyPackage().get(), uidRule,
+                                           path ? &*path : nullptr, true);
+        if (plan.uncache)
+            replyTimeout = 0.0;
+        if (plan.adjustNlink) {
+            patchedAttr = *attr;
+            patchedAttr.st_nlink = VisibleDirNlink(*uidRule, *path, attr->st_nlink);
+            attr = &patchedAttr;
+        }
     }
     return fn ? fn(req, attr, replyTimeout) : -1;
 }

@@ -72,7 +72,9 @@ bool BuildUncachedSensitiveDirentplusPayload(const char* data, size_t size,
     return CopyUncachedSensitiveDirentplus(
         std::span<const char>(data, size), out, uncachedCount, [&](std::string_view name) {
             const std::string path = HiddenPathPolicy::JoinPathComponent(parentPath, name);
-            return HiddenPathPolicy::IsAnyHiddenSubtreePath(*anyRule, path);
+            // a hidden target's parent too: its cached attrs would carry the hidden st_nlink
+            return HiddenPathPolicy::IsAnyHiddenSubtreePath(*anyRule, path) ||
+                   IsParentOfExactHiddenTargetPath(*anyRule, path);
         });
 }
 

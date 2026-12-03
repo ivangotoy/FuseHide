@@ -231,11 +231,10 @@ void InvalidateTrackedHideTargetsForCurrentConfig(
         const auto planned = PlanInodeInvalidations(
             tracked,
             [&](std::string_view path) {
-                return previousRule &&
-                       HiddenPathPolicy::IsAnyHiddenSubtreePath(*previousRule, path);
+                return previousRule && IsHideAffectedPath(*previousRule, path);
             },
             [&](std::string_view path) {
-                return nextRule && HiddenPathPolicy::IsAnyHiddenSubtreePath(*nextRule, path);
+                return nextRule && IsHideAffectedPath(*nextRule, path);
             });
         size_t changed = 0;
         for (const auto& candidate : planned) {
