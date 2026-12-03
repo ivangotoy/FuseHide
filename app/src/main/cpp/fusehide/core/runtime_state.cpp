@@ -880,7 +880,7 @@ void ResolveUnknownPrimaryRootNodes() {
             if (session.retiring || session.fuseUserdata == nullptr)
                 continue;
             std::lock_guard<std::mutex> trackingLock(session.tracking->mutex);
-            if (session.tracking->rootPath != "/storage/emulated/0" ||
+            if (session.tracking->rootPath != OwnEmulatedRoot() ||
                 session.tracking->rootIno != 0)
                 continue;
             ++session.rootProbeReaders;
@@ -896,7 +896,7 @@ void ResolveUnknownPrimaryRootNodes() {
     }
     // AOSP FuseDaemon.cpp::fuse::FromInode(1) reads fuse->root at +0x70.
     // LookupAbsolutePath takes the node tree lock and creates no nodes.
-    const std::string absoluteRoot = "/storage/emulated/0";
+    const std::string& absoluteRoot = OwnEmulatedRoot();
     for (const auto& probe : probes) {
         const void* rootNode = nullptr;
         std::memcpy(&rootNode, static_cast<const char*>(probe.userdata) + kFuseRootOffset,
@@ -962,17 +962,7 @@ void RegisterSessionRootPath(SessionToken token, std::string_view sourcePath) {
     const auto state = TrackingForToken(token);
     if (!state || sourcePath.empty())
         return;
-    std::string rootPath;
-    if (sourcePath == "/storage/emulated" || sourcePath == "/storage/emulated/0" ||
-        sourcePath == "/data/media/0" || sourcePath == "/mnt/user/0/primary" ||
-        sourcePath == "/mnt/user/0/emulated/0") {
-        rootPath = "/storage/emulated/0";
-    } else if (sourcePath.starts_with("/mnt/media_rw/")) {
-        rootPath = "/storage/";
-        rootPath.append(sourcePath.substr(sizeof("/mnt/media_rw/") - 1));
-    } else if (sourcePath.starts_with("/storage/")) {
-        rootPath = sourcePath;
-    }
+    std::string rootPath = SessionRootPathForSource(sourcePath, OwnAndroidUserId());
     if (rootPath.empty()) {
         DebugLogPrint(2, "Runtime", "unrecognized FUSE root source se=%p path=%s", token.se,
                       DebugPreview(sourcePath).c_str());
@@ -1016,15 +1006,16 @@ void RememberEmulatedZeroFromRootDirentplus(SessionToken token, uint64_t parent,
         std::lock_guard<std::mutex> lock(state->mutex);
         // Only the primary emulated-volume session has the child named "0".
         // Public removable volumes already use FUSE_ROOT_ID as their root.
-        if (state->rootPath != "/storage/emulated/0" || state->rootIno != 0)
+        if (state->rootPath != OwnEmulatedRoot() || state->rootIno != 0)
             return;
     }
-    const auto nodeid = FindEmulatedZeroDirentplusNodeId(std::span<const char>(data, size));
+    const auto nodeid = FindUserRootDirentplusNodeId(std::span<const char>(data, size),
+                                                     std::to_string(OwnAndroidUserId()));
     if (!nodeid)
         return;
     DebugLogPrint(4, "Runtime", "learned primary FUSE root from readdirplus se=%p nodeid=0x%llx",
                   token.se, static_cast<unsigned long long>(*nodeid));
-    RememberTrackedPathForInode(token, *nodeid, "/storage/emulated/0");
+    RememberTrackedPathForInode(token, *nodeid, OwnEmulatedRoot());
 }
 
 void MarkSessionLowlevelCallbacks(SessionToken token, size_t replaced, size_t required) {
@@ -1099,17 +1090,8 @@ bool AllActiveSessionsHaveLowlevelCallbacks() {
         if (std::sscanf(line, "%*u %*u %*s %*s %1023s", mountpoint) != 1)
             continue;
         const std::string_view path(mountpoint);
-        if (path == "/storage/emulated" || path == "/mnt/user/0/emulated") {
-            expectedRoots.emplace("/storage/emulated/0");
-        } else if (const auto root = VisibleStorageRootForPath(path); root && *root == path) {
-            expectedRoots.emplace(*root);
-        } else if (path.starts_with("/mnt/user/0/")) {
-            const std::string_view publicName = path.substr(sizeof("/mnt/user/0/") - 1);
-            const std::string storageRoot = std::string("/storage/") + std::string(publicName);
-            if (const auto root = VisibleStorageRootForPath(storageRoot);
-                root && *root == storageRoot)
-                expectedRoots.emplace(storageRoot);
-        }
+        if (auto root = ExpectedRootForFuseMount(path, OwnAndroidUserId()))
+            expectedRoots.emplace(std::move(*root));
     }
     fclose(mounts);
     if (expectedRoots.empty())
@@ -1865,6 +1847,11 @@ extern "C" bool WrappedShouldNotCache(void* fuse, AbiStringParam pathArg) {
 uint32_t OwnAndroidUserId() {
     static const uint32_t userId = static_cast<uint32_t>(getuid()) / 100000u;
     return userId;
+}
+
+const std::string& OwnEmulatedRoot() {
+    static const std::string root = EmulatedRootForUser(OwnAndroidUserId());
+    return root;
 }
 
 uint64_t CurrentRootParentInode() {

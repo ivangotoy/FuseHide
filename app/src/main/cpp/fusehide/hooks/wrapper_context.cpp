@@ -180,14 +180,10 @@ std::optional<std::string> InferVisibleRootPathFromLookup(uint64_t parent, std::
     if (parent != 1 || name.empty()) {
         return std::nullopt;
     }
-    const std::string canonicalName = CanonicalizeHiddenEntryNameForMatch(name);
-    for (const auto& root : kVisibleStorageRoots) {
-        const size_t slash = root.rfind('/');
-        const std::string_view baseName =
-            slash == std::string_view::npos ? root : root.substr(slash + 1);
-        if (CanonicalizeHiddenEntryNameForMatch(baseName) == canonicalName) {
-            return std::string(root);
-        }
+    // FUSE_ROOT_ID of the emulated session is /storage/emulated; its child named after this
+    // daemon's own user is the visible root it serves.
+    if (CanonicalizeHiddenEntryNameForMatch(name) == std::to_string(OwnAndroidUserId())) {
+        return OwnEmulatedRoot();
     }
     return std::nullopt;
 }

@@ -13,10 +13,11 @@
 namespace fusehide {
 
 // The directory root of an emulated-storage FUSE Session is inode 1, while
-// the visible /storage/emulated/0 directory is its child. Extract that
+// the visible /storage/emulated/<user> directory is its child named <user>. Extract that
 // child's *kernel nodeid* only from a verified READDIRPLUS page for inode 1.
 // The nodeid is NOT the backing stat.st_ino (and never FUSE_ROOT_ID itself).
-inline std::optional<uint64_t> FindEmulatedZeroDirentplusNodeId(std::span<const char> input) {
+inline std::optional<uint64_t> FindUserRootDirentplusNodeId(std::span<const char> input,
+                                                             std::string_view userName) {
     constexpr size_t kEntryOut = 128;
     constexpr size_t kDirentHeader = 24;
     constexpr size_t kHeader = kEntryOut + kDirentHeader;
@@ -38,7 +39,7 @@ inline std::optional<uint64_t> FindEmulatedZeroDirentplusNodeId(std::span<const 
         const std::string_view name(input.data() + at + kHeader, len);
         if (name.find('/') != std::string_view::npos || name.find('\0') != std::string_view::npos)
             return std::nullopt;
-        if (name == "0") {
+        if (name == userName) {
             uint64_t nodeid = 0;
             std::memcpy(&nodeid, input.data() + at, sizeof(nodeid));
             if (nodeid <= 1 || found.has_value())

@@ -111,6 +111,8 @@ inline constexpr std::string_view kVisibleStorageRoots[] = {"/storage/emulated/0
 std::optional<std::string_view> VisibleStorageRootForPath(std::string_view path);
 // The Android user this (MediaProvider) process serves: getuid() / 100000, as FuseDaemon's MY_USER_ID.
 uint32_t OwnAndroidUserId();
+// /storage/emulated/<OwnAndroidUserId()>: the emulated root this daemon serves.
+const std::string& OwnEmulatedRoot();
 // Optional stress mode: when enabled, treat every first-level entry under kVisibleStorageRoots
 // as hidden for test UIDs. Keep disabled by default to avoid breaking normal app behavior.
 inline constexpr bool kEnableHideAllRootEntries = false;

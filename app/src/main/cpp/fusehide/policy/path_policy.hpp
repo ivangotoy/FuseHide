@@ -45,6 +45,11 @@ std::string EmulatedRootForUser(uint32_t userId);
 // A session's single root-parent slot may be claimed by a public root or by the emulated root of
 // the daemon's own user, never by another user's /storage/emulated/<n> seen through it.
 bool MayClaimSessionRoot(std::string_view rootPath, uint32_t ownUserId);
+// The visible root a FUSE session serves, from the source path MediaProvider started it on
+// (empty when unrecognised), for a daemon serving Android user ownUserId.
+std::string SessionRootPathForSource(std::string_view sourcePath, uint32_t ownUserId);
+// The visible root a FUSE mountpoint from /proc/self/mountinfo stands for in this daemon.
+std::optional<std::string> ExpectedRootForFuseMount(std::string_view mountpoint, uint32_t ownUserId);
 std::string NormalizeRelativeHiddenPath(std::string_view path);
 void CompileHiddenTargetSets(CompiledHideRule& rule);
 std::string CanonicalizeHiddenEntryNameForMatch(std::string_view name);

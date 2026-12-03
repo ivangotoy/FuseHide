@@ -76,6 +76,37 @@ bool MayClaimSessionRoot(std::string_view rootPath, uint32_t ownUserId) {
     return !user || *user == ownUserId;
 }
 
+std::string SessionRootPathForSource(std::string_view sourcePath, uint32_t ownUserId) {
+    const std::string user = std::to_string(ownUserId);
+    const std::string ownRoot = EmulatedRootForUser(ownUserId);
+    if (sourcePath == "/storage/emulated" || sourcePath == ownRoot ||
+        sourcePath == "/data/media/" + user || sourcePath == "/mnt/user/" + user + "/primary" ||
+        sourcePath == "/mnt/user/" + user + "/emulated/" + user)
+        return ownRoot;
+    if (sourcePath.starts_with("/mnt/media_rw/"))
+        return "/storage/" + std::string(sourcePath.substr(sizeof("/mnt/media_rw/") - 1));
+    if (sourcePath.starts_with("/storage/"))
+        return std::string(sourcePath);
+    return {};
+}
+
+std::optional<std::string> ExpectedRootForFuseMount(std::string_view path, uint32_t ownUserId) {
+    // Each user's mounts are served by that user's own daemon: count only this one's.
+    const std::string userMounts = "/mnt/user/" + std::to_string(ownUserId) + "/";
+    if (path == "/storage/emulated" || path == userMounts + "emulated")
+        return EmulatedRootForUser(ownUserId);
+    if (const auto root = VisibleStorageRootForPath(path); root && *root == path)
+        return MayClaimSessionRoot(*root, ownUserId) ? std::optional<std::string>(*root)
+                                                     : std::nullopt;
+    if (path.starts_with(userMounts)) {
+        const std::string storageRoot = "/storage/" + std::string(path.substr(userMounts.size()));
+        if (const auto root = VisibleStorageRootForPath(storageRoot);
+            root && *root == storageRoot && MayClaimSessionRoot(storageRoot, ownUserId))
+            return storageRoot;
+    }
+    return std::nullopt;
+}
+
 std::optional<std::string_view> VisibleStorageRootForPath(std::string_view path) {
     // Every Android user's emulated tree: /storage/emulated/<user> (one FUSE daemon per user).
     constexpr std::string_view emulated = "/storage/emulated/";
