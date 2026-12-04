@@ -27,6 +27,14 @@ inline bool OpensCommonReaddirplusContinuation(bool plus, bool frameOpenForReque
 
 // The filtered reply of a readdirplus page is withheld (and the next page served) when the filter
 // removed every record of a non-empty page.
+// do_readdir_common entered for a readdirplus request without pf_readdirplus's wrapper (only
+// do_readdir_common is intercepted) sets the readdirplus filter context itself, so its records go
+// through the same reply filter (listed directory, path rules, visible st_nlink) as under
+// WrappedPfReaddirplus.
+inline bool SetsCommonReaddirplusFilter(bool plus, bool readdirplusFilterSet) {
+    return plus && !readdirplusFilterSet;
+}
+
 inline bool WithholdsFilteredReaddirplusPage(bool readdirplus, uint64_t listedIno, size_t inputSize,
                                              size_t outputSize, size_t removedCount,
                                              bool filtered) {

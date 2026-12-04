@@ -22,6 +22,12 @@ TEST(do_readdir_common_opens_a_continuation_only_without_one) {
     CHECK(!OpensCommonReaddirplusContinuation(true, false, true, true, 0));
 }
 
+TEST(do_readdir_common_sets_the_readdirplus_filter_only_without_its_wrapper) {
+    CHECK(SetsCommonReaddirplusFilter(true, false));
+    CHECK(!SetsCommonReaddirplusFilter(true, true));
+    CHECK(!SetsCommonReaddirplusFilter(false, false));
+}
+
 TEST(only_a_page_filtered_to_nothing_is_withheld) {
     CHECK(WithholdsFilteredReaddirplusPage(true, 7, 512, 0, 3, true));
     CHECK(!WithholdsFilteredReaddirplusPage(true, 7, 512, 128, 2, true));

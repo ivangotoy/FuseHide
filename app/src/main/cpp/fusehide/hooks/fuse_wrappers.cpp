@@ -372,6 +372,15 @@ extern "C" void WrappedDoReaddirCommon(fuse_req_t req, uint64_t ino, size_t size
     // with the same req. Keep the caller's request tag until its wrapper exits.
     const uint64_t previousReqUnique = gCurrentReaddirReqUnique;
     gCurrentReaddirReqUnique = req != nullptr ? req->unique : 0;
+    // Without pf_readdirplus's wrapper nothing else sets the readdirplus filter context.
+    const bool setsFilter = SetsCommonReaddirplusFilter(plus, gInPfReaddirplus);
+    const uint32_t previousUid = gPfReaddirUid;
+    const uint64_t previousIno = gPfReaddirIno;
+    if (setsFilter) {
+        gInPfReaddirplus = true;
+        gPfReaddirUid = uid;
+        gPfReaddirIno = ino;
+    }
     const bool frameOpen =
         gReaddirplusContinuation != nullptr && gReaddirplusContinuation->req == req;
     if (OpensCommonReaddirplusContinuation(plus, frameOpen, fi != nullptr, req != nullptr, size)) {
@@ -379,6 +388,11 @@ extern "C" void WrappedDoReaddirCommon(fuse_req_t req, uint64_t ino, size_t size
             req, ino, off, [&](off_t pageOffset) { fn(req, ino, size, pageOffset, fi, plus); });
     } else {
         fn(req, ino, size, off, fi, plus);
+    }
+    if (setsFilter) {
+        gPfReaddirIno = previousIno;
+        gPfReaddirUid = previousUid;
+        gInPfReaddirplus = false;
     }
     gCurrentReaddirReqUnique = previousReqUnique;
 }
