@@ -736,6 +736,8 @@ void EnsureSessionLowlevelCallbacks(SessionToken token);
 bool BackfillSessionLowlevelCallbacks(void* session);
 void RequireSessionRootRefresh(SessionToken token);
 bool AllActiveSessionsHaveLowlevelCallbacks();
+// Whether the mkdir, mknod, create, unlink, rmdir and rename interceptors are all installed.
+bool MutationHooksInstalled();
 bool WaitForHideInvalidation(std::chrono::milliseconds timeout);
 bool HasVerifiedHideInvalidations();
 void BeginHideInvalidationBatch();

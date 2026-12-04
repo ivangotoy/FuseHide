@@ -31,6 +31,8 @@ struct Arm64HookCoverage {
     std::array<bool, 6> mutations{};
 };
 
+// Session coverage below gates invalidation work (root resolution, waiting for notifications), so
+// it does not depend on these interceptors; only the reported coverage requires them.
 constexpr bool HasArm64MutationHookCoverage(const Arm64HookCoverage& hooks) {
     for (bool mutation : hooks.mutations) {
         if (!mutation)
@@ -50,8 +52,7 @@ constexpr bool HasCompleteArm64HookCoverage(const Arm64HookCoverage& hooks) {
     return HasRequiredFUSECallbackCoverage(CountArm64FUSECallbacks(hooks),
                                            kRequiredFUSECallbacks) &&
            hooks.replyAttr && hooks.replyEntry && hooks.replyBuf && hooks.replyErr &&
-           hooks.notifyEntry && hooks.notifyInode && hooks.sessionDestroy &&
-           HasArm64MutationHookCoverage(hooks);
+           hooks.notifyEntry && hooks.notifyInode && hooks.sessionDestroy;
 }
 
 // Session callback tables provide the six pf_* interceptors without inline
@@ -59,8 +60,7 @@ constexpr bool HasCompleteArm64HookCoverage(const Arm64HookCoverage& hooks) {
 // hooks as the ARM64 inline backend before reporting complete coverage.
 constexpr bool HasArm64AuxiliaryHookCoverage(const Arm64HookCoverage& hooks) {
     return hooks.replyAttr && hooks.replyEntry && hooks.replyBuf && hooks.replyErr &&
-           hooks.notifyEntry && hooks.notifyInode && hooks.sessionDestroy &&
-           HasArm64MutationHookCoverage(hooks);
+           hooks.notifyEntry && hooks.notifyInode && hooks.sessionDestroy;
 }
 
 }  // namespace fusehide

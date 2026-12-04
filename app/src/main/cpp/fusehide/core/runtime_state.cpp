@@ -1080,6 +1080,14 @@ void EnsureSessionLowlevelCallbacks(SessionToken token) {
 #endif
 }
 
+bool MutationHooksInstalled() {
+#if defined(__aarch64__)
+    return HasArm64MutationHookCoverage(CurrentArm64HookCoverage());
+#else
+    return true;
+#endif
+}
+
 bool AllActiveSessionsHaveLowlevelCallbacks() {
     // An unseen pre-hook Session is not in sessions. Compare against the real
     // MediaProvider FUSE mounts so one observed Session cannot certify two volumes.
