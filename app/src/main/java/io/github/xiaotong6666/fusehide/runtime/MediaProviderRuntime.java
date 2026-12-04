@@ -80,10 +80,13 @@ public final class MediaProviderRuntime {
     private boolean configObserverRegistered;
     // One worker for debug-setting refreshes: at most one runs and one waits; a change while one
     // waits is covered by it.
-    private final java.util.concurrent.Executor debugRefreshWorker =
-            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "FuseHide-debug-refresh"));
-    private final java.util.concurrent.atomic.AtomicBoolean debugRefreshQueued =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private final CoalescingRunner debugRefresh = new CoalescingRunner(
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "FuseHide-debug-refresh")),
+            this::refreshDebugSetting);
+
+    private void refreshDebugSetting() {
+        DebugLogSettings.applyFromProvider(appContext);
+    }
 
     private void observeOtherUserConfig() {
         if (configObserverRegistered) return;
@@ -98,11 +101,7 @@ public final class MediaProviderRuntime {
                                 public void onChange(boolean selfChange) {
                                     if (!started) return;
                                     configReload.requestObservedReload();
-                                    if (debugRefreshQueued.getAndSet(true)) return;
-                                    debugRefreshWorker.execute(() -> {
-                                        debugRefreshQueued.set(false);
-                                        DebugLogSettings.applyFromProvider(appContext);
-                                    });
+                                    debugRefresh.request();
                                 }
                             });
             configObserverRegistered = true;
