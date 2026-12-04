@@ -15,6 +15,7 @@
 #include "fusehide/policy/path_policy.hpp"
 #include "fusehide/core/inode_path_tracking.hpp"
 #include "fusehide/core/invalidation_admission.hpp"
+#include "fusehide/core/root_slot.hpp"
 #include "fusehide/hooks/callback_coverage.hpp"
 #include "fusehide/filters/sensitive_direntplus_cache.hpp"
 #include "fusehide/core/uid_errno_remap.hpp"
@@ -1863,11 +1864,14 @@ extern "C" bool WrappedShouldNotCache(void* fuse, AbiStringParam pathArg) {
         // This is an actual path built by MediaProvider for this very lookup.
         // Learn the parent for *all* request UIDs: waiting until a restricted
         // UID looks up a hidden name can fail when the dentry is already cached.
-        RememberRootParentInode(gCurrentLookupParentInode, "should_not_cache_path");
         // Record the root this claim stands for, as getattr and listing claims do; otherwise
         // the slot keeps the registered root, another user's tree when user 0 and its clone
-        // reach each other's tree, and a hide-all reload sweep would list that tree.
-        if (const auto rootPath = RootPathForRootChildPath(path))
+        // reach each other's tree, and a hide-all reload sweep would list that tree. The claim
+        // records it itself, before a refresh that waited for the slot sweeps the slot's path.
+        const auto rootPath = RootPathForRootChildPath(path);
+        RememberRootParentInode(gCurrentLookupParentInode, "should_not_cache_path",
+                                rootPath ? std::string_view(*rootPath) : std::string_view());
+        if (rootPath)
             RememberTrackedPathForInode(gCurrentLookupParentInode, *rootPath);
         if (gCurrentLookupUid != 0 &&
             HiddenPathPolicy::IsExactHiddenTargetPath(gCurrentLookupUid, path))
@@ -1909,7 +1913,7 @@ std::string CurrentSessionRootPath() {
     return state->rootPath;
 }
 
-void RememberRootParentInode(uint64_t ino, const char* reason) {
+void RememberRootParentInode(uint64_t ino, const char* reason, std::string_view rootPath) {
     if (ino == 0)
         return;
     const auto state = CurrentTracking();
@@ -1918,18 +1922,16 @@ void RememberRootParentInode(uint64_t ino, const char* reason) {
     bool flush = false;
     {
         std::lock_guard<std::mutex> lock(state->mutex);
-        if (state->rootIno == 0) {
-            state->rootIno = ino;
+        const uint64_t previous = state->rootIno;
+        flush =
+            ClaimRootSlot(state->rootIno, state->rootPath, state->rootRefreshNeeded, ino, rootPath);
+        if (previous == 0) {
             DebugLogPrint(4, "Runtime", "record root parent se=%p ino=%s reason=%s",
                           CurrentSessionToken().se, InodePath(ino).c_str(), reason);
-        } else if (state->rootIno != ino) {
+        } else if (previous != ino) {
             DebugLogPrint(2, "Runtime", "root parent mismatch se=%p old=%s new=%s reason=%s",
-                          CurrentSessionToken().se, InodePath(state->rootIno).c_str(),
+                          CurrentSessionToken().se, InodePath(previous).c_str(),
                           InodePath(ino).c_str(), reason);
-        }
-        if (state->rootIno == ino && !state->rootPath.empty() && state->rootRefreshNeeded) {
-            state->rootRefreshNeeded = false;
-            flush = true;
         }
     }
     if (flush)

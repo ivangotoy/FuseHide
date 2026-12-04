@@ -750,7 +750,9 @@ uint64_t CurrentRootParentInode();
 // The visible root the current session registered from its source path (empty when unknown).
 std::string CurrentSessionRootPath();
 bool IsProtectedMountInvalidationPath(std::string_view logicalPath);
-void RememberRootParentInode(uint64_t ino, const char* reason);
+// Claims the root slot for ino (ClaimRootSlot) and records rootPath, the root the claim stands
+// for, as the slot's path before a refresh that waited for the slot runs.
+void RememberRootParentInode(uint64_t ino, const char* reason, std::string_view rootPath = {});
 std::vector<SessionToken> SnapshotActiveSessions();
 std::vector<std::pair<uint64_t, std::string>> SnapshotTrackedPaths(SessionToken token);
 void ResetSessionRuleTracking(SessionToken token);

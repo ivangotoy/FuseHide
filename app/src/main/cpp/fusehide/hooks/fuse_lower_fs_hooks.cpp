@@ -47,7 +47,7 @@ extern "C" int WrappedLstat(const char* path, struct stat* st) {
         // Recover the volume identity for Sessions first observed after creation.
         RegisterSessionRootPath(CurrentSessionToken(), pathView);
         const bool recorded = CurrentRootParentInode() == 0;
-        RememberRootParentInode(gPfGetattrIno, "getattr_lstat");
+        RememberRootParentInode(gPfGetattrIno, "getattr_lstat", pathView);
         RemoveTrackedHiddenSubtreeInode(gPfGetattrUid, gPfGetattrIno);
         if (const auto rule = RuleForAnyPackage();
             recorded && rule != nullptr && HideAllForStorageRoot(*rule, pathView)) {
