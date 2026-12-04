@@ -19,6 +19,7 @@ package io.github.xiaotong6666.fusehide.ui.adapter
 import io.github.xiaotong6666.fusehide.config.HideConfig
 import io.github.xiaotong6666.fusehide.config.HideConfigDefaults
 import io.github.xiaotong6666.fusehide.config.PackageHideRule
+import io.github.xiaotong6666.fusehide.config.expandStorageRootTarget
 import io.github.xiaotong6666.fusehide.config.formatHiddenTargetRules
 import io.github.xiaotong6666.fusehide.config.parseHiddenTargetRules
 
@@ -84,10 +85,13 @@ fun updatedConfigForPackageRule(
         if (parsedLines.isEmpty()) {
             newHiddenPackages.add(packageName)
         } else {
-            val relativePaths = parsedLines
+            val targets = parsedLines
+                .flatMap { if (it.startsWith("|")) listOf(it) else expandStorageRootTarget(it) }
+                .distinct()
+            val relativePaths = targets
                 .filter { it.startsWith("|") || it.contains('/') }
                 .map { it.removePrefix("|") }
-            val rootEntries = parsedLines.filterNot { it.startsWith("|") || it.contains('/') }
+            val rootEntries = targets.filterNot { it.startsWith("|") || it.contains('/') }
             newPackageRules.add(
                 PackageHideRule(
                     packageName = packageName,

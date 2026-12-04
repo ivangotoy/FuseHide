@@ -31,10 +31,22 @@ data class ParsedHiddenTargetRules(
 
 private val packageSectionRegex = Regex("""^\[([A-Za-z0-9_.]+)]$""")
 
+private val storageRootPrefixRegex = Regex("""^/(?:sdcard|storage/emulated/[0-9]+)/(.*)$""")
+
+/**
+ * The targets an editor line stands for. Targets are relative to each user's storage root, so
+ * "/sdcard/X" or "/storage/emulated/0/X" alone would hide <root>/sdcard/X; such a line also adds X
+ * itself, the place the user meant. The line as written stays a target too.
+ */
+fun expandStorageRootTarget(value: String): List<String> {
+    val rest = storageRootPrefixRegex.matchEntire(value)?.groupValues?.get(1)?.trim('/')
+    return if (rest.isNullOrEmpty()) listOf(value) else listOf(value, rest)
+}
+
 private fun splitTargetValues(values: List<String>): Pair<List<String>, List<String>> {
     val rootNames = mutableListOf<String>()
     val relativePaths = mutableListOf<String>()
-    values.forEach { value ->
+    values.flatMap(::expandStorageRootTarget).distinct().forEach { value ->
         if (value.contains('/')) {
             relativePaths += value
         } else {

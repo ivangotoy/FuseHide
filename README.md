@@ -223,6 +223,8 @@ Documents/internal/test
 
 Leading/trailing slashes and repeated separators are normalized by the native policy.
 
+A target written in the app's editor as `/sdcard/X` or `/storage/emulated/<user>/X` is saved both as written and as `X`: every target is read relative to the storage root, so only `X` names the place meant.
+
 ### Which apps receive global rules
 
 `hiddenPackages` is the package allow-list for the **global** hide rule.

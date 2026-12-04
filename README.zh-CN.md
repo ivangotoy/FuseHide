@@ -231,6 +231,8 @@ Documents/internal/test
 
 native policy 会规范化路径前后的 `/` 与重复分隔符。
 
+在应用编辑器中写成 `/sdcard/X` 或 `/storage/emulated/<user>/X` 的目标，会同时按原样保存并保存为 `X`：所有目标都相对于存储根目录解析，因此只有 `X` 指向所写的位置。
+
 ### 哪些应用获得全局规则
 
 `hiddenPackages` 是**全局规则**的 package allow-list。
