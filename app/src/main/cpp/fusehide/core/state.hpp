@@ -84,9 +84,11 @@ struct fuse_dirent {
     uint32_t type;
     char name[];
 };
+// Readdir postfilter reply header (libfuse fuse_kernel.h). The records follow it and fill the rest
+// of the reply; again asks the kernel to read the next page before returning to the caller.
 struct fuse_read_out {
     uint64_t offset;
-    uint32_t size;
+    uint32_t again;
     uint32_t padding;
 };
 
