@@ -202,6 +202,8 @@ FuseHide maintains a runtime `HideConfig` with these main fields:
 - `hiddenRelativePaths`
 - `hiddenPackages`
 - `packageRules`
+- `enableHideAllPublicRootEntries`
+- `hideAllPublicRootEntriesExemptions`
 
 ### Global rules
 
@@ -296,6 +298,18 @@ DCIM
 Document
 Download
 Movies
+Pictures
+```
+
+`enableHideAllPublicRootEntries` and `hideAllPublicRootEntriesExemptions` do the same for the root of a public volume (`/storage/<volume>`, such as an SD card or USB drive); the two fields above apply to `/storage/emulated/<user>` only. `enableHideAllPublicRootEntries` is disabled by default. The app's default public exemptions are:
+
+```text
+Android
+DCIM
+Download
+Documents
+Movies
+Music
 Pictures
 ```
 

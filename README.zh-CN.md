@@ -210,6 +210,8 @@ FuseHide 的运行时 `HideConfig` 主要包含：
 - `hiddenRelativePaths`
 - `hiddenPackages`
 - `packageRules`
+- `enableHideAllPublicRootEntries`
+- `hideAllPublicRootEntriesExemptions`
 
 ### 全局规则
 
@@ -302,6 +304,18 @@ DCIM
 Document
 Download
 Movies
+Pictures
+```
+
+`enableHideAllPublicRootEntries` 和 `hideAllPublicRootEntriesExemptions` 对公共卷的根目录（`/storage/<volume>`，例如 SD 卡或 U 盘）起同样的作用；上面两个字段只作用于 `/storage/emulated/<user>`。`enableHideAllPublicRootEntries` 默认关闭。应用默认的公共卷 exemption 为：
+
+```text
+Android
+DCIM
+Download
+Documents
+Movies
+Music
 Pictures
 ```
 
