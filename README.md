@@ -101,7 +101,7 @@ The injected Java classes are loaded from the APK dex payload through `InMemoryD
 
 FuseHide should not install both hook backends into the same MediaProvider process.
 
-The Zygisk module contains `post-fs-data.sh` logic that checks LSPosed's module/scope database for an enabled FuseHide MediaProvider scope. When that scope is detected, the module records `lsp_scope_enabled`. The native Zygisk entry checks this marker and skips injection when it is present.
+The Zygisk module contains `post-fs-data.sh` logic that checks LSPosed's module/scope database for an enabled FuseHide MediaProvider scope. When that scope is detected, the module records `lsp_scope_enabled` and also creates the module's `disable` file, so the root manager lists the Zygisk module as disabled; enable it there again after removing the LSPosed scope. The native Zygisk entry checks the marker and skips injection when it is present.
 
 When the marker is absent, the root companion queries the current package and user's LSPosed scope through the system SQLite library before preloading, and skips Zygisk injection when the scope is enabled. Before native initialization, Zygisk uses load addresses to distinguish its own preloaded FuseHide instance from other instances and skips initialization when another instance is detected.
 
