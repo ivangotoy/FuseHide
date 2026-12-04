@@ -145,7 +145,7 @@ Entries WrappedGetDirectoryEntriesForAbi(OriginalFn fn, void* wrapper, uint32_t 
 
     if (dirp != nullptr) {
         if (auto cachedEntries =
-                LookupRootSnapshotCache<Entries>(uid, CanonicalRootSnapshotPath(path), rule);
+                LookupRootSnapshotCache<Entries>(uid, CanonicalRootSnapshotPath(path), rule, dirp);
             cachedEntries.has_value()) {
             if (DebugLoggingEnabled()) {
                 if (IsVisibleRootPath(path)) {
@@ -179,7 +179,8 @@ Entries WrappedGetDirectoryEntriesForAbi(OriginalFn fn, void* wrapper, uint32_t 
         }
     }
     if (dirp != nullptr && fn != nullptr) {
-        MaybeStoreRootSnapshotCache(uid, CanonicalRootSnapshotPath(path), rule, entries);
+        MaybeStoreRootSnapshotCache(uid, CanonicalRootSnapshotPath(path), rule,
+                                    SampleRootSnapshotStamp(dirp), entries);
     }
     return entries;
 }

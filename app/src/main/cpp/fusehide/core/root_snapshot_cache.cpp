@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "fusehide/core/root_snapshot_cache.hpp"
 
+#include <sys/stat.h>
+
 #include <map>
 #include <tuple>
 
@@ -35,9 +37,7 @@ struct RootSnapshotCacheKeyHash {
 };
 
 struct RootSnapshotCacheEntry {
-    uint64_t configGeneration = 0;
-    uint64_t packageSetGeneration = 0;
-    uint64_t parentGeneration = 0;
+    RootSnapshotStamp stamp;
     std::shared_ptr<const CompiledHideRule> rule;
     std::shared_ptr<const DirectoryEntries> sharedEntries;
     std::shared_ptr<const CachedValueDirectoryEntries> valueSnapshot;
@@ -94,9 +94,19 @@ ValueDirectoryEntries RebuildValueDirectoryEntries(const CachedValueDirectoryEnt
 
 }  // namespace
 
+RootSnapshotStamp SampleRootSnapshotStamp(DIR* dirp) {
+    (void)dirp;
+    RootSnapshotStamp stamp;
+    stamp.configGeneration = gHideConfigGeneration.load(std::memory_order_acquire);
+    stamp.packageSetGeneration = gUidPackageSetGeneration.load(std::memory_order_acquire);
+    stamp.parentGeneration = gRootSnapshotParentGeneration.load(std::memory_order_acquire);
+    return stamp;
+}
+
 template <typename Entries>
-std::optional<Entries> LookupRootSnapshotCache(
-    uint32_t uid, std::string_view path, const std::shared_ptr<const CompiledHideRule>& rule) {
+std::optional<Entries> LookupRootSnapshotCache(uint32_t uid, std::string_view path,
+                                               const std::shared_ptr<const CompiledHideRule>& rule,
+                                               DIR* dirp) {
     const SessionToken token = CurrentSessionToken();
     const std::string canonicalPath = std::string(path);
     if (!token || canonicalPath.empty()) {
@@ -106,9 +116,7 @@ std::optional<Entries> LookupRootSnapshotCache(
     const uint64_t fingerprint = EffectiveHideRuleFingerprint(rule);
     const RootSnapshotCacheKey key{token, uid, fingerprint, canonicalPath};
     std::lock_guard<std::mutex> lock(gRootSnapshotCacheMutex);
-    const uint64_t configGeneration = gHideConfigGeneration.load(std::memory_order_acquire);
-    const uint64_t packageSetGeneration = gUidPackageSetGeneration.load(std::memory_order_acquire);
-    const uint64_t parentGeneration = gRootSnapshotParentGeneration.load(std::memory_order_acquire);
+    const RootSnapshotStamp live = SampleRootSnapshotStamp(dirp);
     const auto it = gRootSnapshotCache.find(key);
     if (it == gRootSnapshotCache.end()) {
         DebugLogPrint(4, "FUSE",
@@ -116,9 +124,9 @@ std::optional<Entries> LookupRootSnapshotCache(
                       "generation=%llu package_generation=%llu parent_generation=%llu",
                       static_cast<unsigned>(uid), DebugPreview(canonicalPath).c_str(),
                       static_cast<unsigned long long>(fingerprint),
-                      static_cast<unsigned long long>(configGeneration),
-                      static_cast<unsigned long long>(packageSetGeneration),
-                      static_cast<unsigned long long>(parentGeneration));
+                      static_cast<unsigned long long>(live.configGeneration),
+                      static_cast<unsigned long long>(live.packageSetGeneration),
+                      static_cast<unsigned long long>(live.parentGeneration));
         return std::nullopt;
     }
     const auto snapshot = [&]() {
@@ -128,22 +136,24 @@ std::optional<Entries> LookupRootSnapshotCache(
             return it->second.valueSnapshot;
         }
     }();
-    if (it->second.configGeneration != configGeneration ||
-        it->second.packageSetGeneration != packageSetGeneration ||
-        it->second.parentGeneration != parentGeneration || snapshot == nullptr) {
-        DebugLogPrint(4, "FUSE",
-                      "cache root_snapshot miss uid=%u path=%s fingerprint=%llu reason=stale "
-                      "cached_generation=%llu live_generation=%llu "
-                      "cached_package_generation=%llu live_package_generation=%llu "
-                      "cached_parent_generation=%llu live_parent_generation=%llu",
-                      static_cast<unsigned>(uid), DebugPreview(canonicalPath).c_str(),
-                      static_cast<unsigned long long>(fingerprint),
-                      static_cast<unsigned long long>(it->second.configGeneration),
-                      static_cast<unsigned long long>(configGeneration),
-                      static_cast<unsigned long long>(it->second.packageSetGeneration),
-                      static_cast<unsigned long long>(packageSetGeneration),
-                      static_cast<unsigned long long>(it->second.parentGeneration),
-                      static_cast<unsigned long long>(parentGeneration));
+    const RootSnapshotStamp& cached = it->second.stamp;
+    if (!RootSnapshotStampMatches(cached, live) || snapshot == nullptr) {
+        DebugLogPrint(
+            4, "FUSE",
+            "cache root_snapshot miss uid=%u path=%s fingerprint=%llu reason=stale "
+            "cached_generation=%llu live_generation=%llu "
+            "cached_package_generation=%llu live_package_generation=%llu "
+            "cached_parent_generation=%llu live_parent_generation=%llu "
+            "dir_changed=%d",
+            static_cast<unsigned>(uid), DebugPreview(canonicalPath).c_str(),
+            static_cast<unsigned long long>(fingerprint),
+            static_cast<unsigned long long>(cached.configGeneration),
+            static_cast<unsigned long long>(live.configGeneration),
+            static_cast<unsigned long long>(cached.packageSetGeneration),
+            static_cast<unsigned long long>(live.packageSetGeneration),
+            static_cast<unsigned long long>(cached.parentGeneration),
+            static_cast<unsigned long long>(live.parentGeneration),
+            cached.dirMtimeNs != live.dirMtimeNs || cached.dirCtimeNs != live.dirCtimeNs ? 1 : 0);
         gRootSnapshotCache.erase(it);
         return std::nullopt;
     }
@@ -159,9 +169,9 @@ std::optional<Entries> LookupRootSnapshotCache(
                   "generation=%llu package_generation=%llu parent_generation=%llu",
                   static_cast<unsigned>(uid), DebugPreview(canonicalPath).c_str(),
                   static_cast<unsigned long long>(fingerprint), snapshot->size(),
-                  static_cast<unsigned long long>(configGeneration),
-                  static_cast<unsigned long long>(packageSetGeneration),
-                  static_cast<unsigned long long>(parentGeneration));
+                  static_cast<unsigned long long>(live.configGeneration),
+                  static_cast<unsigned long long>(live.packageSetGeneration),
+                  static_cast<unsigned long long>(live.parentGeneration));
     if constexpr (std::is_same_v<Entries, DirectoryEntries>) {
         return CloneDirectoryEntries(*snapshot);
     } else {
@@ -175,7 +185,7 @@ std::optional<Entries> LookupRootSnapshotCache(
 template <typename Entries>
 void MaybeStoreRootSnapshotCache(uint32_t uid, std::string_view path,
                                  const std::shared_ptr<const CompiledHideRule>& rule,
-                                 const Entries& entries) {
+                                 const RootSnapshotStamp& stamp, const Entries& entries) {
     const SessionToken token = CurrentSessionToken();
     const std::string canonicalPath = std::string(path);
     if (!token || canonicalPath.empty() || !CanCacheRootSnapshotEntries(entries)) {
@@ -183,9 +193,6 @@ void MaybeStoreRootSnapshotCache(uint32_t uid, std::string_view path,
     }
 
     const uint64_t fingerprint = EffectiveHideRuleFingerprint(rule);
-    const uint64_t configGeneration = gHideConfigGeneration.load(std::memory_order_acquire);
-    const uint64_t packageSetGeneration = gUidPackageSetGeneration.load(std::memory_order_acquire);
-    const uint64_t parentGeneration = gRootSnapshotParentGeneration.load(std::memory_order_acquire);
     auto snapshot = [&]() {
         if constexpr (std::is_same_v<Entries, DirectoryEntries>) {
             return std::make_shared<const Entries>(CloneDirectoryEntries(entries));
@@ -198,13 +205,12 @@ void MaybeStoreRootSnapshotCache(uint32_t uid, std::string_view path,
     std::lock_guard<std::mutex> lock(gRootSnapshotCacheMutex);
     // Recheck all generations after the expensive directory read/filter work so a concurrent rule
     // or root mutation change becomes a miss instead of storing stale filtered entries.
-    if (gHideConfigGeneration.load(std::memory_order_acquire) != configGeneration ||
-        gUidPackageSetGeneration.load(std::memory_order_acquire) != packageSetGeneration ||
-        gRootSnapshotParentGeneration.load(std::memory_order_acquire) != parentGeneration) {
+    if (gHideConfigGeneration.load(std::memory_order_acquire) != stamp.configGeneration ||
+        gUidPackageSetGeneration.load(std::memory_order_acquire) != stamp.packageSetGeneration ||
+        gRootSnapshotParentGeneration.load(std::memory_order_acquire) != stamp.parentGeneration) {
         return;
     }
-    RootSnapshotCacheEntry cacheEntry{
-        configGeneration, packageSetGeneration, parentGeneration, rule, nullptr, nullptr};
+    RootSnapshotCacheEntry cacheEntry{stamp, rule, nullptr, nullptr};
     if constexpr (std::is_same_v<Entries, DirectoryEntries>) {
         cacheEntry.sharedEntries = std::move(snapshot);
     } else {
@@ -217,9 +223,9 @@ void MaybeStoreRootSnapshotCache(uint32_t uid, std::string_view path,
                   "generation=%llu package_generation=%llu parent_generation=%llu",
                   static_cast<unsigned>(uid), DebugPreview(canonicalPath).c_str(),
                   static_cast<unsigned long long>(fingerprint), entries.size(),
-                  static_cast<unsigned long long>(configGeneration),
-                  static_cast<unsigned long long>(packageSetGeneration),
-                  static_cast<unsigned long long>(parentGeneration));
+                  static_cast<unsigned long long>(stamp.configGeneration),
+                  static_cast<unsigned long long>(stamp.packageSetGeneration),
+                  static_cast<unsigned long long>(stamp.parentGeneration));
 }
 
 namespace {
@@ -310,14 +316,14 @@ void ClearRootSnapshotCache() {
 // Only the two MediaProvider DirectoryEntries ABIs are supported by this cache.
 // Keep implementations here so no cache state is exposed to FUSE wrappers.
 template std::optional<DirectoryEntries> LookupRootSnapshotCache<DirectoryEntries>(
-    uint32_t, std::string_view, const std::shared_ptr<const CompiledHideRule>&);
+    uint32_t, std::string_view, const std::shared_ptr<const CompiledHideRule>&, DIR*);
 template std::optional<ValueDirectoryEntries> LookupRootSnapshotCache<ValueDirectoryEntries>(
-    uint32_t, std::string_view, const std::shared_ptr<const CompiledHideRule>&);
+    uint32_t, std::string_view, const std::shared_ptr<const CompiledHideRule>&, DIR*);
 template void MaybeStoreRootSnapshotCache<DirectoryEntries>(
     uint32_t, std::string_view, const std::shared_ptr<const CompiledHideRule>&,
-    const DirectoryEntries&);
+    const RootSnapshotStamp&, const DirectoryEntries&);
 template void MaybeStoreRootSnapshotCache<ValueDirectoryEntries>(
     uint32_t, std::string_view, const std::shared_ptr<const CompiledHideRule>&,
-    const ValueDirectoryEntries&);
+    const RootSnapshotStamp&, const ValueDirectoryEntries&);
 
 }  // namespace fusehide
