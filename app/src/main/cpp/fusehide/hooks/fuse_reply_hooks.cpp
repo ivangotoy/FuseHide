@@ -17,6 +17,7 @@
 
 #include "fusehide/core/root_snapshot_cache.hpp"
 #include "fusehide/filters/dirent_filter.hpp"
+#include "fusehide/filters/empty_page_placeholder.hpp"
 #include "fusehide/filters/read_out_page.hpp"
 #include "fusehide/filters/readdir_cookie.hpp"
 #include "fusehide/filters/readdirplus_pages.hpp"
@@ -625,6 +626,18 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
     }
     if (gReaddirplusContinuation != nullptr && gReaddirplusContinuation->req == req)
         gReaddirplusContinuation->replySent = true;
+    // With no frame to serve the next page (neither readdirplus hook is in place), a readdirplus
+    // page filtered to nothing goes out as one "." record so the listing continues.
+    const bool direntplusPage =
+        filterMode != nullptr && std::string_view(filterMode).ends_with("direntplus");
+    if (direntplusPage) {
+        if (auto placeholder = EmptiedReaddirplusPagePlaceholder(
+                std::span<const char>(buf, size), replySize, removedCount, readdirplusFrame)) {
+            filteredStorage = std::move(*placeholder);
+            replyBuf = filteredStorage.data();
+            replySize = filteredStorage.size();
+        }
+    }
     int ret = fn ? fn(req, replyBuf, replySize) : -1;
     if (DebugLoggingEnabled()) {
         if (filterPlainReaddir || filterReaddirplus || filterPostfilterReaddir ||
