@@ -670,7 +670,16 @@ std::string HiddenPathPolicy::JoinPathComponent(std::string_view parent, std::st
 bool HiddenPathPolicy::IsHiddenRootEntryLookup(uint32_t uid, uint64_t parent,
                                                std::string_view name) {
     const uint64_t rootParent = CurrentRootParentInode();
-    return rootParent != 0 && parent == rootParent && IsHiddenRootEntryName(uid, name);
+    if (rootParent != 0 && parent == rootParent)
+        return IsHiddenRootEntryName(uid, name);
+    // User 0 and its clone reach each other's tree through one session; only one of the two
+    // roots holds the slot, the other is known by its tracked path.
+    const auto parentPath = LookupTrackedPathForInode(parent);
+    if (!parentPath)
+        return false;
+    const auto root = VisibleStorageRootForPath(*parentPath);
+    return root && *root == *parentPath &&
+           IsExactHiddenTargetPath(uid, JoinPathComponent(*parentPath, name));
 }
 
 bool HiddenPathPolicy::ShouldFilterHiddenRootDirent(uint32_t uid, uint64_t ino,
