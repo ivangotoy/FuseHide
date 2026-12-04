@@ -6,6 +6,8 @@
 
 #include <dirent.h>
 
+#include <utility>
+
 namespace fusehide {
 
 // What a cached root listing was read under: the generations FuseHide bumps for rule, package-set
@@ -34,6 +36,16 @@ inline bool RootSnapshotStampMatches(const RootSnapshotStamp& cached,
 
 // The current stamp of the root directory open as dirp (dirp may be null).
 RootSnapshotStamp SampleRootSnapshotStamp(DIR* dirp);
+
+// Reads a listing with the stamp sampled before the read: a change that lands during the read must
+// leave the stored listing stale (a later lookup misses), never stamp the old listing with the new
+// state. Returns {stamp, entries}.
+template <typename Sample, typename Read>
+auto ReadStampedListing(Sample&& sample, Read&& read) {
+    auto stamp = sample();
+    auto entries = read();
+    return std::pair{std::move(stamp), std::move(entries)};
+}
 
 // The FUSE Wrapper checks that this is a visible storage-root path. An empty
 // path disables caching; nested directories must never be cached here.

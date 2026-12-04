@@ -161,14 +161,12 @@ Entries WrappedGetDirectoryEntriesForAbi(OriginalFn fn, void* wrapper, uint32_t 
         }
     }
 
-    // Sampled before the read: a change during the read must leave the stored listing stale
-    // (a later lookup misses), never stamp an old listing with the new state.
-    const RootSnapshotStamp readStamp = SampleRootSnapshotStamp(dirp);
-    Entries entries;
-    {
-        const ScopedPathPolicyContext scopedPath(uid, path);
-        entries = fn ? fn(wrapper, uid, pathArg, dirp) : Entries();
-    }
+    auto [readStamp, entries] =
+        ReadStampedListing([&] { return SampleRootSnapshotStamp(dirp); },
+                           [&] {
+                               const ScopedPathPolicyContext scopedPath(uid, path);
+                               return fn ? fn(wrapper, uid, pathArg, dirp) : Entries();
+                           });
     const size_t rawCount = entries.size();
     entries = FilterHiddenDirectoryEntries(uid, path, std::move(entries));
     if (DebugLoggingEnabled()) {
@@ -184,7 +182,7 @@ Entries WrappedGetDirectoryEntriesForAbi(OriginalFn fn, void* wrapper, uint32_t 
     if (dirp != nullptr && fn != nullptr) {
         MaybeStoreRootSnapshotCache(uid, CanonicalRootSnapshotPath(path), rule, readStamp, entries);
     }
-    return entries;
+    return std::move(entries);
 }
 
 DirectoryEntries WrappedGetDirectoryEntriesShared(void* wrapper, uint32_t uid,
