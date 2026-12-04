@@ -810,6 +810,11 @@ Arm64HookCoverage CurrentArm64HookCoverage() {
     hooks.notifyEntry = gOriginalNotifyInvalEntry.get() != nullptr;
     hooks.notifyInode = gOriginalNotifyInvalInode.get() != nullptr;
     hooks.sessionDestroy = gOriginalFuseSessionDestroy.get() != nullptr;
+    hooks.mutations = {
+        gOriginalPfMkdir.get() != nullptr,  gOriginalPfMknod.get() != nullptr,
+        gOriginalPfCreate.get() != nullptr, gOriginalPfUnlink.get() != nullptr,
+        gOriginalPfRmdir.get() != nullptr,  gOriginalPfRename.get() != nullptr,
+    };
     return hooks;
 }
 #endif
