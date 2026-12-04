@@ -9,7 +9,8 @@
 namespace fusehide {
 
 // What a cached root listing was read under: the generations FuseHide bumps for rule, package-set
-// and FUSE root mutations, and the lower directory's identity and change times.
+// and FUSE root mutations, and the lower directory's identity and change times (a root entry
+// created, removed or renamed outside FUSE bumps no generation but changes the directory).
 struct RootSnapshotStamp {
     uint64_t configGeneration = 0;
     uint64_t packageSetGeneration = 0;
@@ -26,7 +27,9 @@ inline bool RootSnapshotStampMatches(const RootSnapshotStamp& cached,
                                      const RootSnapshotStamp& live) {
     return cached.configGeneration == live.configGeneration &&
            cached.packageSetGeneration == live.packageSetGeneration &&
-           cached.parentGeneration == live.parentGeneration;
+           cached.parentGeneration == live.parentGeneration && cached.dirKnown && live.dirKnown &&
+           cached.dirDev == live.dirDev && cached.dirIno == live.dirIno &&
+           cached.dirMtimeNs == live.dirMtimeNs && cached.dirCtimeNs == live.dirCtimeNs;
 }
 
 // The current stamp of the root directory open as dirp (dirp may be null).
