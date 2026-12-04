@@ -1,6 +1,7 @@
 // A readdirplus page whose records are all filtered out must not reach the kernel empty: an empty
-// reply ends the listing (fs/fuse/readdir.c). WrappedPfReaddirplus serves such a request page by
-// page under one continuation frame, and WrappedReplyBuf withholds a page filtered to nothing.
+// reply ends the listing (fs/fuse/readdir.c). WrappedPfReaddirplus (WrappedDoReaddirCommon where
+// pf_readdirplus is not intercepted) serves such a request page by page under one continuation
+// frame, and WrappedReplyBuf withholds a page filtered to nothing.
 #pragma once
 
 #include <cstddef>
@@ -13,6 +14,15 @@ namespace fusehide {
 // for another page of it.
 inline bool OpensReaddirplusContinuation(bool hasFileInfo, bool hasRequest, size_t size) {
     return hasFileInfo && hasRequest && size != 0;
+}
+
+// do_readdir_common serves a readdirplus request under its own continuation frame when no
+// pf_readdirplus wrapper opened one for it, as where only do_readdir_common is intercepted: there
+// the reply filter's automatic fallback can filter a page to nothing.
+inline bool OpensCommonReaddirplusContinuation(bool plus, bool frameOpenForRequest,
+                                               bool hasFileInfo, bool hasRequest, size_t size) {
+    return plus && !frameOpenForRequest &&
+           OpensReaddirplusContinuation(hasFileInfo, hasRequest, size);
 }
 
 // The filtered reply of a readdirplus page is withheld (and the next page served) when the filter

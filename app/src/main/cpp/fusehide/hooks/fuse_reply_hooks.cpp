@@ -603,10 +603,13 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
         }
     }
 
-    if (WithholdsFilteredReaddirplusPage(filterReaddirplus, filterIno, size, replySize,
-                                         removedCount, filterMode != nullptr) &&
-        gReaddirplusContinuation != nullptr && gReaddirplusContinuation->req == req &&
-        !gReaddirplusContinuation->replySent) {
+    // A continuation frame is opened only for a readdirplus request, also by do_readdir_common
+    // where pf_readdirplus is not intercepted.
+    const bool readdirplusFrame = gReaddirplusContinuation != nullptr &&
+                                  gReaddirplusContinuation->req == req &&
+                                  !gReaddirplusContinuation->replySent;
+    if (WithholdsFilteredReaddirplusPage(readdirplusFrame, filterIno, size, replySize, removedCount,
+                                         filterMode != nullptr)) {
         const auto next =
             LastReaddirplusCookie(std::span<const char>(buf, size),
                                   static_cast<int64_t>(gReaddirplusContinuation->currentOffset));

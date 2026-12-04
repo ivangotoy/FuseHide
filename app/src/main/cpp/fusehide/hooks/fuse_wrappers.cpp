@@ -322,6 +322,40 @@ extern "C" void WrappedPfReaddir(fuse_req_t req, uint64_t ino, size_t size, off_
     gInPfReaddir = false;
 }
 
+namespace {
+
+// Serves a readdirplus request page by page under one continuation frame: WrappedReplyBuf
+// withholds a page filtered to nothing and asks for the page after it.
+template <typename ServePage>
+void ServeReaddirplusUnderContinuation(fuse_req_t req, uint64_t ino, off_t off,
+                                       ServePage&& servePage) {
+    ReaddirplusContinuation frame{.req = req};
+    auto* previousFrame = gReaddirplusContinuation;
+    gReaddirplusContinuation = &frame;
+    constexpr size_t kMaxEmptyPages = 1024;
+    const auto start = std::chrono::steady_clock::now();
+    const bool finished = ServeReaddirplusPages(
+        off, kMaxEmptyPages,
+        [&](int64_t pageOffset) -> std::optional<int64_t> {
+            frame.currentOffset = static_cast<off_t>(pageOffset);
+            frame.needsNextPage = false;
+            frame.replySent = false;
+            servePage(static_cast<off_t>(pageOffset));
+            if (!frame.needsNextPage)
+                return std::nullopt;
+            return static_cast<int64_t>(frame.nextOffset);
+        },
+        [&] { return std::chrono::steady_clock::now() - start > std::chrono::seconds(5); });
+    gReaddirplusContinuation = previousFrame;
+    if (!finished) {
+        FH_LOG(ANDROID_LOG_ERROR, "FUSE", "readdirplus continuation limit req=%lu ino=%s",
+               static_cast<unsigned long>(req->unique), InodePath(ino).c_str());
+        ReplyErrorBridge::Reply(req, EOVERFLOW, "readdirplus pagination");
+    }
+}
+
+}  // namespace
+
 extern "C" void WrappedDoReaddirCommon(fuse_req_t req, uint64_t ino, size_t size, off_t off,
                                        void* fi, bool plus) {
     const ScopedFuseRequestSession scopedSession(req);
@@ -338,7 +372,14 @@ extern "C" void WrappedDoReaddirCommon(fuse_req_t req, uint64_t ino, size_t size
     // with the same req. Keep the caller's request tag until its wrapper exits.
     const uint64_t previousReqUnique = gCurrentReaddirReqUnique;
     gCurrentReaddirReqUnique = req != nullptr ? req->unique : 0;
-    fn(req, ino, size, off, fi, plus);
+    const bool frameOpen =
+        gReaddirplusContinuation != nullptr && gReaddirplusContinuation->req == req;
+    if (OpensCommonReaddirplusContinuation(plus, frameOpen, fi != nullptr, req != nullptr, size)) {
+        ServeReaddirplusUnderContinuation(
+            req, ino, off, [&](off_t pageOffset) { fn(req, ino, size, pageOffset, fi, plus); });
+    } else {
+        fn(req, ino, size, off, fi, plus);
+    }
     gCurrentReaddirReqUnique = previousReqUnique;
 }
 
@@ -367,29 +408,8 @@ extern "C" void WrappedPfReaddirplus(fuse_req_t req, uint64_t ino, size_t size, 
     // A page whose records are all filtered out is withheld by WrappedReplyBuf and the next page
     // is served under the same request, since an empty reply would end the listing.
     if (OpensReaddirplusContinuation(fi != nullptr, req != nullptr, size)) {
-        ReaddirplusContinuation frame{.req = req};
-        auto* previousFrame = gReaddirplusContinuation;
-        gReaddirplusContinuation = &frame;
-        constexpr size_t kMaxEmptyPages = 1024;
-        const auto start = std::chrono::steady_clock::now();
-        const bool finished = ServeReaddirplusPages(
-            off, kMaxEmptyPages,
-            [&](int64_t pageOffset) -> std::optional<int64_t> {
-                frame.currentOffset = static_cast<off_t>(pageOffset);
-                frame.needsNextPage = false;
-                frame.replySent = false;
-                fn(req, ino, size, static_cast<off_t>(pageOffset), fi);
-                if (!frame.needsNextPage)
-                    return std::nullopt;
-                return static_cast<int64_t>(frame.nextOffset);
-            },
-            [&] { return std::chrono::steady_clock::now() - start > std::chrono::seconds(5); });
-        gReaddirplusContinuation = previousFrame;
-        if (!finished) {
-            FH_LOG(ANDROID_LOG_ERROR, "FUSE", "readdirplus continuation limit req=%lu ino=%s",
-                   static_cast<unsigned long>(req->unique), InodePath(ino).c_str());
-            ReplyErrorBridge::Reply(req, EOVERFLOW, "readdirplus pagination");
-        }
+        ServeReaddirplusUnderContinuation(
+            req, ino, off, [&](off_t pageOffset) { fn(req, ino, size, pageOffset, fi); });
     } else {
         fn(req, ino, size, off, fi);
     }
