@@ -57,6 +57,10 @@ struct EmulatedRootChild {
 };
 std::optional<EmulatedRootChild> EmulatedRootChildForName(std::string_view name, uint32_t ownUserId,
                                                           std::string_view sessionRoot);
+// The configured root entry names a config reload invalidates under a tracked inode: none unless
+// the inode is a user root other than the session's root slot (slotRoot has its own sweep).
+std::vector<std::string> ReloadEntryNamesForTrackedRoot(const CompiledHideRule* rule, uint64_t ino,
+                                                        std::string_view path, uint64_t slotRoot);
 // The visible root a FUSE session serves, from the source path MediaProvider started it on
 // (empty when unrecognised), for a daemon serving Android user ownUserId.
 std::string SessionRootPathForSource(std::string_view sourcePath, uint32_t ownUserId);

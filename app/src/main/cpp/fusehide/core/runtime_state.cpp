@@ -1286,10 +1286,21 @@ void ScheduleHiddenEntryInvalidation(SessionToken token, bool configReload) {
         return;
     uint64_t root = 0;
     std::string rootPath;
+    // User 0 and its clone reach each other's tree through one session; the user root that does
+    // not hold the root slot keeps dentries cached before a reload unless they are invalidated.
+    std::vector<std::pair<uint64_t, std::string>> otherRootEntries;
+    const auto anyRule = configReload ? RuleForAnyPackage() : nullptr;
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         root = state->rootIno;
         rootPath = state->rootPath;
+        if (anyRule != nullptr) {
+            for (const auto& [ino, path] : state->inodeToPath) {
+                for (auto& name : ReloadEntryNamesForTrackedRoot(anyRule.get(), ino, path, root))
+                    otherRootEntries.emplace_back(ino,
+                                                  HiddenPathPolicy::JoinPathComponent(path, name));
+            }
+        }
         if (root == 0 || rootPath.empty()) {
             if (CanSkipUntrackedSessionRootInvalidation(
                     !rootPath.empty(), state->inodeToPath.size(), state->deferredEntryCount,
@@ -1306,6 +1317,11 @@ void ScheduleHiddenEntryInvalidation(SessionToken token, bool configReload) {
     }
     if (root != 0) {
         QueueInvalidation(InvalidationKind::Root, token, root, {}, std::move(rootPath),
+                          std::chrono::milliseconds(50), configReload);
+    }
+    for (auto& [ino, childPath] : otherRootEntries) {
+        const std::string name = childPath.substr(childPath.rfind('/') + 1);
+        QueueInvalidation(InvalidationKind::Entry, token, ino, name, std::move(childPath),
                           std::chrono::milliseconds(50), configReload);
     }
 }

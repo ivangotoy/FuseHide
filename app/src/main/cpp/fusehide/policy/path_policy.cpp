@@ -115,6 +115,16 @@ std::optional<EmulatedRootChild> EmulatedRootChildForName(std::string_view name,
     return EmulatedRootChild{EmulatedRootForUser(*user), false};
 }
 
+std::vector<std::string> ReloadEntryNamesForTrackedRoot(const CompiledHideRule* rule, uint64_t ino,
+                                                        std::string_view path, uint64_t slotRoot) {
+    if (rule == nullptr || ino == 0 || ino == slotRoot || !IsEmulatedUserRoot(path))
+        return {};
+    const auto root = VisibleStorageRootForPath(path);
+    if (!root || *root != path)
+        return {};
+    return rule->hiddenRootEntryNames;
+}
+
 std::string SessionRootPathForSource(std::string_view sourcePath, uint32_t ownUserId) {
     const std::string user = std::to_string(ownUserId);
     const std::string ownRoot = EmulatedRootForUser(ownUserId);
