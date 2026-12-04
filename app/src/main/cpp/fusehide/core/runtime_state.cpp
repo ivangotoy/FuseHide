@@ -1574,9 +1574,7 @@ bool IsHiddenLookupCacheTarget(uint32_t uid, uint64_t parent, const char* name) 
     if (!IsTestHiddenUid(uid)) {
         return false;
     }
-    const uint64_t rootParent = CurrentRootParentInode();
-    return rootParent != 0 && parent == rootParent &&
-           HiddenPathPolicy::IsHiddenRootEntryName(uid, name);
+    return HiddenPathPolicy::IsHiddenRootEntryLookup(uid, parent, name);
 }
 
 std::optional<HiddenNamedTargetKind> ClassifyHiddenNamedTargetByTrackedPath(uint32_t uid,

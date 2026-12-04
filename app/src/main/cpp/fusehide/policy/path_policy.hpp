@@ -35,6 +35,8 @@ class HiddenPathPolicy final {
     static std::string JoinPathComponent(std::string_view parent, std::string_view child);
     static bool ShouldFilterHiddenRootDirent(uint32_t uid, uint64_t ino, std::string_view name,
                                              bool requireParentMatch);
+    // lookup(parent, name) names a hidden root entry: parent is a storage root of this session.
+    static bool IsHiddenRootEntryLookup(uint32_t uid, uint64_t parent, std::string_view name);
 };
 
 // Android user id from a /storage/emulated/<user> name, and the emulated root of a user.

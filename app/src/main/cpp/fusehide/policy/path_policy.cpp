@@ -667,6 +667,12 @@ std::string HiddenPathPolicy::JoinPathComponent(std::string_view parent, std::st
     return joined;
 }
 
+bool HiddenPathPolicy::IsHiddenRootEntryLookup(uint32_t uid, uint64_t parent,
+                                               std::string_view name) {
+    const uint64_t rootParent = CurrentRootParentInode();
+    return rootParent != 0 && parent == rootParent && IsHiddenRootEntryName(uid, name);
+}
+
 bool HiddenPathPolicy::ShouldFilterHiddenRootDirent(uint32_t uid, uint64_t ino,
                                                     std::string_view name,
                                                     bool requireParentMatch) {

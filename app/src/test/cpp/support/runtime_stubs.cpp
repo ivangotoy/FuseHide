@@ -12,17 +12,21 @@ extern "C" int __android_log_print(int, const char*, const char*, ...) {
 namespace {
 std::shared_ptr<const fusehide::CompiledHideRule> gStubRule;
 std::unordered_map<uint64_t, std::string> gStubTrackedPaths;
+uint64_t gStubRootParent = 0;
 }  // namespace
 
 namespace hosttest {
 StubRuntime::StubRuntime(std::shared_ptr<const fusehide::CompiledHideRule> rule,
-                         std::unordered_map<uint64_t, std::string> trackedPaths) {
+                         std::unordered_map<uint64_t, std::string> trackedPaths,
+                         uint64_t rootParent) {
     gStubRule = std::move(rule);
     gStubTrackedPaths = std::move(trackedPaths);
+    gStubRootParent = rootParent;
 }
 StubRuntime::~StubRuntime() {
     gStubRule.reset();
     gStubTrackedPaths.clear();
+    gStubRootParent = 0;
 }
 }  // namespace hosttest
 
@@ -35,7 +39,7 @@ std::shared_ptr<const CompiledHideRule> RuleForAnyPackage() {
     return gStubRule;
 }
 uint64_t CurrentRootParentInode() {
-    return 0;
+    return gStubRootParent;
 }
 std::optional<std::string> LookupTrackedPathForInode(uint64_t ino) {
     const auto it = gStubTrackedPaths.find(ino);
