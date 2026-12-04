@@ -115,14 +115,26 @@ std::optional<EmulatedRootChild> EmulatedRootChildForName(std::string_view name,
     return EmulatedRootChild{EmulatedRootForUser(*user), false};
 }
 
+namespace {
+bool IsUserRootOutsideSlot(const CompiledHideRule* rule, uint64_t ino, std::string_view path,
+                           uint64_t slotRoot) {
+    if (rule == nullptr || ino == 0 || ino == slotRoot || !IsEmulatedUserRoot(path))
+        return false;
+    const auto root = VisibleStorageRootForPath(path);
+    return root && *root == path;
+}
+}  // namespace
+
 std::vector<std::string> ReloadEntryNamesForTrackedRoot(const CompiledHideRule* rule, uint64_t ino,
                                                         std::string_view path, uint64_t slotRoot) {
-    if (rule == nullptr || ino == 0 || ino == slotRoot || !IsEmulatedUserRoot(path))
-        return {};
-    const auto root = VisibleStorageRootForPath(path);
-    if (!root || *root != path)
+    if (!IsUserRootOutsideSlot(rule, ino, path, slotRoot))
         return {};
     return rule->hiddenRootEntryNames;
+}
+
+bool ReloadSweepsTrackedRoot(const CompiledHideRule* rule, uint64_t ino, std::string_view path,
+                             uint64_t slotRoot) {
+    return IsUserRootOutsideSlot(rule, ino, path, slotRoot) && HideAllForStorageRoot(*rule, path);
 }
 
 std::string SessionRootPathForSource(std::string_view sourcePath, uint32_t ownUserId) {

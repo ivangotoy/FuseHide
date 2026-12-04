@@ -22,6 +22,15 @@ TEST(another_user_root_gets_the_configured_root_names_on_reload) {
     CHECK(names.size() == 1 && names[0] == "Secret");
 }
 
+TEST(another_user_root_is_swept_on_reload_when_the_rule_hides_all_there) {
+    auto rule = Rule();
+    CHECK(!ReloadSweepsTrackedRoot(&rule, 5, "/storage/emulated/10", 3));
+    rule.enableHideAllRootEntries = true;
+    CHECK(ReloadSweepsTrackedRoot(&rule, 5, "/storage/emulated/10", 3));
+    CHECK(!ReloadSweepsTrackedRoot(&rule, 3, "/storage/emulated/0", 3));
+    CHECK(!ReloadSweepsTrackedRoot(&rule, 6, "/storage/emulated/10/Download", 3));
+}
+
 TEST(the_slot_root_and_other_inodes_get_no_extra_names) {
     const auto rule = Rule();
     CHECK(ReloadEntryNamesForTrackedRoot(&rule, 3, "/storage/emulated/0", 3).empty());
