@@ -78,6 +78,12 @@ public final class MediaProviderRuntime {
     // The app's broadcasts reach only its own user; a MediaProvider of another user (a work
     // profile) follows user 0's provider through a content observer instead.
     private boolean configObserverRegistered;
+    // One worker for debug-setting refreshes: at most one runs and one waits; a change while one
+    // waits is covered by it.
+    private final java.util.concurrent.Executor debugRefreshWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "FuseHide-debug-refresh"));
+    private final java.util.concurrent.atomic.AtomicBoolean debugRefreshQueued =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     private void observeOtherUserConfig() {
         if (configObserverRegistered) return;
@@ -92,10 +98,11 @@ public final class MediaProviderRuntime {
                                 public void onChange(boolean selfChange) {
                                     if (!started) return;
                                     configReload.requestObservedReload();
-                                    new Thread(
-                                                    () -> DebugLogSettings.applyFromProvider(appContext),
-                                                    "FuseHide-debug-refresh")
-                                            .start();
+                                    if (debugRefreshQueued.getAndSet(true)) return;
+                                    debugRefreshWorker.execute(() -> {
+                                        debugRefreshQueued.set(false);
+                                        DebugLogSettings.applyFromProvider(appContext);
+                                    });
                                 }
                             });
             configObserverRegistered = true;
