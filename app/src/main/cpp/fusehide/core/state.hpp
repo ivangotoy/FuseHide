@@ -747,6 +747,8 @@ void FinishHideConfigPublication();
 SessionToken PushFuseRequestSession(fuse_req_t req);
 void RestoreFuseRequestSession(SessionToken previous);
 uint64_t CurrentRootParentInode();
+// The visible root the current session registered from its source path (empty when unknown).
+std::string CurrentSessionRootPath();
 bool IsProtectedMountInvalidationPath(std::string_view logicalPath);
 void RememberRootParentInode(uint64_t ino, const char* reason);
 std::vector<SessionToken> SnapshotActiveSessions();
@@ -881,11 +883,13 @@ std::optional<std::string> LookupTrackedPathForInode(uint64_t ino);
 // parent/name guess must never be promoted into a second trusted identity.
 std::optional<std::string> LookupVerifiedTrackedPathForInode(uint64_t ino);
 std::optional<uint64_t> LookupTrackedInodeForPath(std::string_view path);
-void RememberTrackedPathForInode(uint64_t ino, std::string_view path, bool authoritative = false);
+// mayClaimRoot false: a visible-root path is tracked without taking the session's root slot.
+void RememberTrackedPathForInode(uint64_t ino, std::string_view path, bool authoritative = false,
+                                 bool mayClaimRoot = true);
 std::optional<std::string> LookupTrackedPathForInode(SessionToken token, uint64_t ino);
 std::optional<uint64_t> LookupTrackedInodeForPath(SessionToken token, std::string_view path);
 void RememberTrackedPathForInode(SessionToken token, uint64_t ino, std::string_view path,
-                                 bool authoritative = false);
+                                 bool authoritative = false, bool mayClaimRoot = true);
 void NoteHiddenSubtreePathForCache(uint32_t uid, std::string_view path);
 void RememberRecentHiddenParentPath(uint32_t uid, std::string_view path);
 std::optional<std::string> LookupRecentHiddenParentPath(uint32_t uid,

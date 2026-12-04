@@ -174,16 +174,13 @@ bool IsCrossUidSensitiveLookup(uint64_t parent, const char* name) {
     return parent == CurrentRootParentInode() && HiddenPathPolicy::IsHiddenRootEntryName(name);
 }
 
-std::optional<std::string> InferVisibleRootPathFromLookup(uint64_t parent, std::string_view name) {
+std::optional<EmulatedRootChild> InferVisibleRootPathFromLookup(uint64_t parent,
+                                                                std::string_view name) {
     if (parent != 1 || name.empty()) {
         return std::nullopt;
     }
-    // FUSE_ROOT_ID of the emulated session is /storage/emulated; its child named after this
-    // daemon's own user is the visible root it serves.
-    if (CanonicalizeHiddenEntryNameForMatch(name) == std::to_string(OwnAndroidUserId())) {
-        return OwnEmulatedRoot();
-    }
-    return std::nullopt;
+    // FUSE_ROOT_ID of the emulated session is /storage/emulated; its children are user trees.
+    return EmulatedRootChildForName(name, OwnAndroidUserId(), CurrentSessionRootPath());
 }
 
 void RememberVisibleRootParentInode(uint64_t parent, std::string_view rootPath,

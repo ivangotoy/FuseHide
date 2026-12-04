@@ -281,6 +281,7 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
     std::shared_ptr<const CompiledHideRule> entryNlinkRule;
     if (e != nullptr && gCurrentLookupParentInode != 0 && !gCurrentLookupName.empty()) {
         std::optional<std::string> childPath;
+        bool childMayClaimRoot = true;
         if (const auto parentPath = LookupTrackedPathForInode(gCurrentLookupParentInode);
             parentPath.has_value()) {
             if (IsVisibleRootPath(*parentPath)) {
@@ -288,10 +289,11 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
                                                "reply_entry_parent_path");
             }
             childPath = HiddenPathPolicy::JoinPathComponent(*parentPath, gCurrentLookupName);
-        } else if (const auto visibleRootPath = InferVisibleRootPathFromLookup(
-                       gCurrentLookupParentInode, gCurrentLookupName);
-                   visibleRootPath.has_value()) {
-            childPath = *visibleRootPath;
+        } else if (const auto rootChild = InferVisibleRootPathFromLookup(gCurrentLookupParentInode,
+                                                                         gCurrentLookupName);
+                   rootChild.has_value()) {
+            childPath = rootChild->path;
+            childMayClaimRoot = rootChild->ownRoot;
         } else if (IsFirstComponentOfHiddenRelativePath(RuntimeState::ReqUid(req),
                                                         gCurrentLookupName)) {
             const auto rootPath = LookupTrackedPathForInode(CurrentRootParentInode());
@@ -305,7 +307,7 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
         if (childPath.has_value()) {
             const uint32_t uid = RuntimeState::ReqUid(req);
             RefuteReusedHiddenMark(e->ino, *childPath, gCurrentLookupParentInode);
-            RememberTrackedPathForInode(e->ino, *childPath);
+            RememberTrackedPathForInode(e->ino, *childPath, false, childMayClaimRoot);
             if (IsVisibleRootPath(*childPath)) {
                 RememberVisibleRootParentInode(e->ino, *childPath, "reply_entry_visible_root");
             }

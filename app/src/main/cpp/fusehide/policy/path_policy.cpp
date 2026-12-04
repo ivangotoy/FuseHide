@@ -100,6 +100,13 @@ bool MayClaimSessionRoot(std::string_view rootPath, uint32_t ownUserId) {
     return !user || *user == ownUserId;
 }
 
+std::optional<EmulatedRootChild> EmulatedRootChildForName(
+    std::string_view name, uint32_t ownUserId, [[maybe_unused]] std::string_view sessionRoot) {
+    if (CanonicalizeHiddenEntryNameForMatch(name) != std::to_string(ownUserId))
+        return std::nullopt;
+    return EmulatedRootChild{EmulatedRootForUser(ownUserId), true};
+}
+
 std::string SessionRootPathForSource(std::string_view sourcePath, uint32_t ownUserId) {
     const std::string user = std::to_string(ownUserId);
     const std::string ownRoot = EmulatedRootForUser(ownUserId);

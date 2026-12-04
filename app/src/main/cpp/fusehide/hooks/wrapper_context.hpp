@@ -15,6 +15,7 @@
 #pragma once
 
 #include "fusehide/core/state.hpp"
+#include "fusehide/policy/path_policy.hpp"
 
 namespace fusehide {
 
@@ -107,7 +108,8 @@ std::string CanonicalRootSnapshotPath(std::string_view path);
 bool PathHasVisibleRootParent(std::string_view path);
 bool ResolveVisibleParentPath(uint64_t parent, std::string* parentPathOut);
 bool IsCrossUidSensitiveLookup(uint64_t parent, const char* name);
-std::optional<std::string> InferVisibleRootPathFromLookup(uint64_t parent, std::string_view name);
+std::optional<EmulatedRootChild> InferVisibleRootPathFromLookup(uint64_t parent,
+                                                                std::string_view name);
 // rootPath is the visible root the inode was seen as; only this process's own root may claim it.
 void RememberVisibleRootParentInode(uint64_t parent, std::string_view rootPath, const char* reason);
 HiddenPathClassification ClassifyHiddenPath(uint32_t uid, std::string_view path);

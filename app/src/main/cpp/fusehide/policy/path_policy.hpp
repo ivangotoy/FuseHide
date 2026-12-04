@@ -45,6 +45,15 @@ std::string EmulatedRootForUser(uint32_t userId);
 // A session's single root-parent slot may be claimed by a public root or by the emulated root of
 // the daemon's own user, never by another user's /storage/emulated/<n> seen through it.
 bool MayClaimSessionRoot(std::string_view rootPath, uint32_t ownUserId);
+// A child of an emulated session's FUSE_ROOT_ID (/storage/emulated) named after an Android user:
+// the path it stands for, and whether it is the daemon's own root (the only one that may claim the
+// session's root slot). sessionRoot is the root the session registered from its source path.
+struct EmulatedRootChild {
+    std::string path;
+    bool ownRoot = false;
+};
+std::optional<EmulatedRootChild> EmulatedRootChildForName(std::string_view name, uint32_t ownUserId,
+                                                          std::string_view sessionRoot);
 // The visible root a FUSE session serves, from the source path MediaProvider started it on
 // (empty when unrecognised), for a daemon serving Android user ownUserId.
 std::string SessionRootPathForSource(std::string_view sourcePath, uint32_t ownUserId);

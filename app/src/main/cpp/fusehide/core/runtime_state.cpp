@@ -1875,6 +1875,14 @@ uint64_t CurrentRootParentInode() {
     return state->rootIno;
 }
 
+std::string CurrentSessionRootPath() {
+    const auto state = CurrentTracking();
+    if (!state)
+        return {};
+    std::lock_guard<std::mutex> lock(state->mutex);
+    return state->rootPath;
+}
+
 void RememberRootParentInode(uint64_t ino, const char* reason) {
     if (ino == 0)
         return;
@@ -2071,7 +2079,7 @@ std::optional<uint64_t> LookupTrackedInodeForPath(std::string_view path) {
 }
 
 void RememberTrackedPathForInode(SessionToken token, uint64_t ino, std::string_view path,
-                                 bool authoritative) {
+                                 bool authoritative, bool mayClaimRoot) {
     if (ino == 0 || path.empty())
         return;
     const bool visibleRoot = IsVisibleStorageRootPath(path);
@@ -2089,7 +2097,7 @@ void RememberTrackedPathForInode(SessionToken token, uint64_t ino, std::string_v
     bool ignoredVisible = false;
     {
         std::lock_guard<std::mutex> lock(state->mutex);
-        if (visibleRoot) {
+        if (visibleRoot && mayClaimRoot) {
             // Session creation supplies the FUSE source, but lookup(1, "0") supplies the
             // actual visible root inode/path. The observed lookup takes precedence.
             if (state->rootIno == 0 || state->rootIno == ino) {
@@ -2178,8 +2186,9 @@ void RememberTrackedPathForInode(SessionToken token, uint64_t ino, std::string_v
         ScheduleHiddenEntryInvalidation(token, true);
 }
 
-void RememberTrackedPathForInode(uint64_t ino, std::string_view path, bool authoritative) {
-    RememberTrackedPathForInode(CurrentSessionToken(), ino, path, authoritative);
+void RememberTrackedPathForInode(uint64_t ino, std::string_view path, bool authoritative,
+                                 bool mayClaimRoot) {
+    RememberTrackedPathForInode(CurrentSessionToken(), ino, path, authoritative, mayClaimRoot);
 }
 
 bool RefuteReusedHiddenMark(uint64_t ino, std::string_view path, uint64_t parentIno) {
