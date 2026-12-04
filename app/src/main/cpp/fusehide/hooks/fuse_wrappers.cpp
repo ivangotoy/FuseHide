@@ -15,6 +15,7 @@
 #include "fusehide/hooks/wrapper_context.hpp"
 #include "fusehide/hooks/wrappers.hpp"
 
+#include "fusehide/filters/readdirplus_pages.hpp"
 #include "fusehide/policy/path_policy.hpp"
 
 namespace fusehide {
@@ -365,26 +366,24 @@ extern "C" void WrappedPfReaddirplus(fuse_req_t req, uint64_t ino, size_t size, 
     gCurrentReaddirReqUnique = req != nullptr ? req->unique : 0;
     // A page whose records are all filtered out is withheld by WrappedReplyBuf and the next page
     // is served under the same request, since an empty reply would end the listing.
-    if (fi != nullptr && req != nullptr && size != 0) {
+    if (OpensReaddirplusContinuation(fi != nullptr, req != nullptr, size)) {
         ReaddirplusContinuation frame{.req = req};
         auto* previousFrame = gReaddirplusContinuation;
         gReaddirplusContinuation = &frame;
         constexpr size_t kMaxEmptyPages = 1024;
         const auto start = std::chrono::steady_clock::now();
-        bool finished = false;
-        for (size_t page = 0; page < kMaxEmptyPages; ++page) {
-            frame.currentOffset = off;
-            frame.needsNextPage = false;
-            frame.replySent = false;
-            fn(req, ino, size, off, fi);
-            if (!frame.needsNextPage) {
-                finished = true;
-                break;
-            }
-            off = frame.nextOffset;
-            if (std::chrono::steady_clock::now() - start > std::chrono::seconds(5))
-                break;
-        }
+        const bool finished = ServeReaddirplusPages(
+            off, kMaxEmptyPages,
+            [&](int64_t pageOffset) -> std::optional<int64_t> {
+                frame.currentOffset = static_cast<off_t>(pageOffset);
+                frame.needsNextPage = false;
+                frame.replySent = false;
+                fn(req, ino, size, static_cast<off_t>(pageOffset), fi);
+                if (!frame.needsNextPage)
+                    return std::nullopt;
+                return static_cast<int64_t>(frame.nextOffset);
+            },
+            [&] { return std::chrono::steady_clock::now() - start > std::chrono::seconds(5); });
         gReaddirplusContinuation = previousFrame;
         if (!finished) {
             FH_LOG(ANDROID_LOG_ERROR, "FUSE", "readdirplus continuation limit req=%lu ino=%s",

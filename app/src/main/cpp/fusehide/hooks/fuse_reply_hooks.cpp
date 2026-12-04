@@ -19,6 +19,7 @@
 #include "fusehide/filters/dirent_filter.hpp"
 #include "fusehide/filters/read_out_page.hpp"
 #include "fusehide/filters/readdir_cookie.hpp"
+#include "fusehide/filters/readdirplus_pages.hpp"
 #include "fusehide/filters/reply_buf_filter.hpp"
 #include "fusehide/policy/path_policy.hpp"
 
@@ -602,9 +603,10 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
         }
     }
 
-    if (filterReaddirplus && filterIno != 0 && size != 0 && replySize == 0 && removedCount != 0 &&
-        filterMode != nullptr && gReaddirplusContinuation != nullptr &&
-        gReaddirplusContinuation->req == req && !gReaddirplusContinuation->replySent) {
+    if (WithholdsFilteredReaddirplusPage(filterReaddirplus, filterIno, size, replySize,
+                                         removedCount, filterMode != nullptr) &&
+        gReaddirplusContinuation != nullptr && gReaddirplusContinuation->req == req &&
+        !gReaddirplusContinuation->replySent) {
         const auto next =
             LastReaddirplusCookie(std::span<const char>(buf, size),
                                   static_cast<int64_t>(gReaddirplusContinuation->currentOffset));
