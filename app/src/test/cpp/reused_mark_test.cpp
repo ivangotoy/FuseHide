@@ -4,8 +4,10 @@
 // by an unrelated node. When MediaProvider then names that node id under a path no rule hides, the
 // mark is stale and must go, but only when that path is a verified parent path plus the name (an
 // inferred parent path can itself be stale). With the hook a mark is dropped at node destruction
-// instead. Listings do not follow marks at all without the hook: a listing creates the new node
-// at the reused address and would hide it before anything could refute the mark.
+// instead. Without the hook a listing under a verified parent path does not follow marks: it
+// creates the new node at the reused address and would hide it before anything could refute the
+// mark, and the path rules judge its records. A listing without a verified parent path has no
+// path to judge by, so marks still hide there.
 #include "check.hpp"
 #include "fusehide/core/state.hpp"
 
@@ -34,4 +36,9 @@ TEST(an_inferred_parent_path_does_not_refute_a_mark) {
 TEST(listings_under_a_verified_parent_follow_inode_marks_only_with_node_deleted) {
     CHECK(ListingFollowsInodeMarks(true, true));
     CHECK(!ListingFollowsInodeMarks(false, true));
+}
+
+TEST(listings_without_a_verified_parent_keep_following_inode_marks) {
+    CHECK(ListingFollowsInodeMarks(false, false));
+    CHECK(ListingFollowsInodeMarks(true, false));
 }
