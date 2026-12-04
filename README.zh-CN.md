@@ -331,6 +331,10 @@ reload 流程会使用 reload token，fallback IPC 也包含认证检查，而�
 
 从 [GitHub Releases](https://github.com/XiaoTong6666/FuseHide/releases) 下载构建产物。
 
+本 fork 的构建：[Forgejo releases](https://git.digtvbg.com/ivangotoy/FuseHide/releases)。每个 release 是一个 `FuseHide-v<version>.zip`，它既是模块 zip，也是应用 APK。模块通过本 fork 的 `.forgejo/update.json` 更新。它使用 fork 自己的密钥签名，因此从上游 release 安装的应用需要先卸载一次，才能安装第一个 fork zip。卸载会删除应用保存的设置（隐藏目标、隐藏应用、豁免项和开关）。只要模块仍然安装，MediaProvider 会保留它最后应用的规则，重新安装的应用在没有自己保存的设置时启动会采用这些规则；仍建议先把编辑框中的文本复制出来，以便规则未被采用时重新输入。
+
+规则在每个 Android 用户中生效，包括工作资料：路径在每个用户自己的 `/storage/emulated/<user>` 下匹配（下文写作 `/storage/emulated/0`），应用规则会在该应用安装的每个用户中对它隐藏。规则在主用户（user 0）的应用中编辑；其他用户的 MediaProvider 会从那里读取规则，并且无需重启即可获取更改。
+
 ### LSPosed 模式
 
 1. 安装 FuseHide APK。
@@ -599,6 +603,8 @@ https://github.com/XiaoTong6666/FuseHide/releases
 
 发布工作流会同时生成 APK 与独立 Zygisk module ZIP。
 
+本 fork 通过 `.forgejo/workflows/module-release.yml`（手动触发）发布：它合并上游 `main`，运行单元测试，使用 fork 的签名密钥构建 release 模块 zip，并以版本 `1.<commit count>-ci<run>` 发布到 fork 的 Forgejo releases 页面。
+
 ## 许可证
 
 FuseHide 整体采用 [Apache License 2.0](LICENSE)。
@@ -614,3 +620,7 @@ FuseHide 整体采用 [Apache License 2.0](LICENSE)。
 ## 免责声明
 
 FuseHide 仅用于学习、调试、兼容性研究，以及你有权限修改的设备与环境中的实验。Android 内部实现可能随时发生变化。将本项目用于日常或生产设备前，请自行评估相关风险。
+
+## 更多 KernelSU 模块
+
+在这里查看我的其他 KernelSU 模块：https://git.digtvbg.com/explore/repos?q=kernelsu-module&topic=1
