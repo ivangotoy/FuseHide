@@ -56,8 +56,8 @@ TEST(postfilter_payload_is_the_reply_after_the_header) {
 TEST(a_filtered_page_with_records_left_keeps_the_header) {
     const auto reply = Reply(0);
     std::vector<char> out;
-    BuildFilteredReadOutReply(reply.data(),
-                              std::span<const char>(reply.data() + kHeader + 32, 32), 1, &out);
+    BuildFilteredReadOutReply(reply.data(), std::span<const char>(reply.data() + kHeader + 32, 32),
+                              1, &out);
     CHECK(out.size() == kHeader + 32);
     CHECK(Get64(out, 0) == 4096);
     CHECK(Get32(out, 8) == 0);
@@ -76,7 +76,7 @@ TEST(a_page_filtered_to_nothing_asks_for_the_next_read) {
 TEST(mediaprovider_again_flag_is_kept) {
     const auto reply = Reply(1);
     std::vector<char> out;
-    BuildFilteredReadOutReply(reply.data(),
-                              std::span<const char>(reply.data() + kHeader + 32, 32), 1, &out);
+    BuildFilteredReadOutReply(reply.data(), std::span<const char>(reply.data() + kHeader + 32, 32),
+                              1, &out);
     CHECK(Get32(out, 8) == 1);
 }

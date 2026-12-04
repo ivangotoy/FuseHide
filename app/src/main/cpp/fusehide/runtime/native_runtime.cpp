@@ -104,8 +104,7 @@ void RecordUncertainHookPublication() {
 bool HasVerifiedSessionCoverage() {
     return gInstallCompleted.load(std::memory_order_acquire) &&
            !gUncertainHookPublication.load(std::memory_order_acquire) &&
-           AllActiveSessionsHaveLowlevelCallbacks() &&
-           MutationHooksInstalled() &&
+           AllActiveSessionsHaveLowlevelCallbacks() && MutationHooksInstalled() &&
            !gUncertainHookPublication.load(std::memory_order_acquire);
 }
 

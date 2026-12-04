@@ -546,8 +546,7 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
                 if (BuildFilteredDirentPayloadForParentPath(
                         buf + sizeof(fuse_read_out), payloadSize, filterUid, *fallbackParentPath,
                         &filteredPayload, &removedCount, &removedEntries)) {
-                    BuildFilteredReadOutReply(buf, filteredPayload, removedCount,
-                                              &filteredStorage);
+                    BuildFilteredReadOutReply(buf, filteredPayload, removedCount, &filteredStorage);
                     replyBuf = filteredStorage.data();
                     replySize = filteredStorage.size();
                     filterMode = "fallback_parent_read_out_dirent";
