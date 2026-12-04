@@ -11,6 +11,13 @@
 
 namespace fusehide {
 
+// Whether the records of a readdir postfilter page listing the directory with node id listedDirIno
+// (0: unknown) may be filtered by the reply filter.
+inline bool MayFilterReadOutRecords(uint64_t listedDirIno) {
+    (void)listedDirIno;
+    return true;
+}
+
 // A readdir postfilter reply is a fuse_read_out header followed by the fuse_dirent records that
 // survived MediaProvider's own filter; they fill the rest of the reply.
 inline size_t ReadOutPayloadSize(const char* reply, size_t size) {

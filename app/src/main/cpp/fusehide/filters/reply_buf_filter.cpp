@@ -39,7 +39,8 @@ ReplyBufFilterResult FilterReplyBufPayload(const char* buf, size_t size,
                 context.requireParentMatch)) {
             return {filteredStorage->data(), filteredStorage->size(), "readdirplus", removedCount};
         }
-    } else if (context.filterPostfilterReaddir && size >= sizeof(fuse_read_out)) {
+    } else if (context.filterPostfilterReaddir && size >= sizeof(fuse_read_out) &&
+               MayFilterReadOutRecords(context.filterIno)) {
         const size_t payloadSize = ReadOutPayloadSize(buf, size);
         std::vector<char> filteredPayload;
         if (DirentFilter::BuildFilteredDirentPayload(
@@ -61,7 +62,7 @@ ReplyBufFilterResult FilterReplyBufPayload(const char* buf, size_t size,
                                                      filteredStorage, &removedCount, false)) {
             return {filteredStorage->data(), filteredStorage->size(), "auto_dirent", removedCount};
         }
-        if (size >= sizeof(fuse_read_out)) {
+        if (size >= sizeof(fuse_read_out) && MayFilterReadOutRecords(0)) {
             const size_t payloadSize = ReadOutPayloadSize(buf, size);
             std::vector<char> filteredPayload;
             if (DirentFilter::BuildFilteredDirentPayload(buf + sizeof(fuse_read_out), payloadSize,
