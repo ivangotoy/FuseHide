@@ -32,7 +32,10 @@ struct Arm64HookCoverage {
 };
 
 constexpr bool HasArm64MutationHookCoverage(const Arm64HookCoverage& hooks) {
-    (void)hooks;
+    for (bool mutation : hooks.mutations) {
+        if (!mutation)
+            return false;
+    }
     return true;
 }
 
