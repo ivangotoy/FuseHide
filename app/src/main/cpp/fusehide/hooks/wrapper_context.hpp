@@ -49,7 +49,6 @@ struct ActiveReaddirContext {
 
 extern thread_local ActiveReaddirContext gActiveReaddirContext;
 
-#if defined(__x86_64__)
 // A wholly filtered readdirplus page is not EOF. Keep exactly one kernel reply
 // per request while advancing the original MediaProvider directory cursor.
 struct ReaddirplusContinuation {
@@ -60,7 +59,6 @@ struct ReaddirplusContinuation {
     bool replySent = false;
 };
 extern thread_local ReaddirplusContinuation* gReaddirplusContinuation;
-#endif
 
 enum class HiddenPathClassification : uint8_t {
     kNone,

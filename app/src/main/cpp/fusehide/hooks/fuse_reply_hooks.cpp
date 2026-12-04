@@ -601,7 +601,6 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
         }
     }
 
-#if defined(__x86_64__)
     if (filterReaddirplus && filterIno != 0 && size != 0 && replySize == 0 && removedCount != 0 &&
         filterMode != nullptr && gReaddirplusContinuation != nullptr &&
         gReaddirplusContinuation->req == req && !gReaddirplusContinuation->replySent) {
@@ -620,7 +619,6 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
     }
     if (gReaddirplusContinuation != nullptr && gReaddirplusContinuation->req == req)
         gReaddirplusContinuation->replySent = true;
-#endif
     int ret = fn ? fn(req, replyBuf, replySize) : -1;
     if (DebugLoggingEnabled()) {
         if (filterPlainReaddir || filterReaddirplus || filterPostfilterReaddir ||
@@ -656,10 +654,8 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
 
 extern "C" int WrappedReplyErr(fuse_req_t req, int err) {
     const ScopedFuseRequestSession scopedSession(req);
-#if defined(__x86_64__)
     if (gReaddirplusContinuation != nullptr && gReaddirplusContinuation->req == req)
         gReaddirplusContinuation->replySent = true;
-#endif
     auto fn = ReplyErrorBridge::Original();
     [[maybe_unused]] const int originalErr = err;
     // Root mutations are tracked when the request is issued, but the snapshot must only be bumped

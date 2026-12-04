@@ -25,9 +25,7 @@ thread_local std::string_view gActivePathPolicyPath;
 thread_local bool gCrossUidSensitiveLookup = false;
 thread_local RenameTracking* gActiveRenameTracking = nullptr;
 thread_local ActiveReaddirContext gActiveReaddirContext;
-#if defined(__x86_64__)
 thread_local ReaddirplusContinuation* gReaddirplusContinuation = nullptr;
-#endif
 
 namespace {
 

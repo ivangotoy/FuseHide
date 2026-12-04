@@ -363,12 +363,9 @@ extern "C" void WrappedPfReaddirplus(fuse_req_t req, uint64_t ino, size_t size, 
     gPfReaddirUid = uid;
     gPfReaddirIno = ino;
     gCurrentReaddirReqUnique = req != nullptr ? req->unique : 0;
-#if defined(__x86_64__)
-    const auto path = LookupTrackedPathForInode(ino);
-    const auto rule = BorrowHideRuleForUid(uid);
-    const bool rootHideAll =
-        path && IsVisibleRootPath(*path) && rule && HideAllForStorageRoot(*rule, *path);
-    if (rootHideAll && fi != nullptr && req != nullptr && size != 0) {
+    // A page whose records are all filtered out is withheld by WrappedReplyBuf and the next page
+    // is served under the same request, since an empty reply would end the listing.
+    if (fi != nullptr && req != nullptr && size != 0) {
         ReaddirplusContinuation frame{.req = req};
         auto* previousFrame = gReaddirplusContinuation;
         gReaddirplusContinuation = &frame;
@@ -397,9 +394,6 @@ extern "C" void WrappedPfReaddirplus(fuse_req_t req, uint64_t ino, size_t size, 
     } else {
         fn(req, ino, size, off, fi);
     }
-#else
-    fn(req, ino, size, off, fi);
-#endif
     gCurrentReaddirReqUnique = 0;
     gPfReaddirIno = 0;
     gPfReaddirUid = 0;
