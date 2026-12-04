@@ -12,10 +12,12 @@
 namespace fusehide {
 
 // Whether the records of a readdir postfilter page listing the directory with node id listedDirIno
-// (0: unknown) may be filtered by the reply filter.
+// (0: unknown) may be filtered by the reply filter. Without the listed directory a record can only
+// be matched by its name, which would hide an entry named like a configured root entry at any depth
+// of an Android/data or Android/obb listing, a place the config never named. Hidden children are
+// still refused by path in the stat that MediaProvider's postfilter makes for each record.
 inline bool MayFilterReadOutRecords(uint64_t listedDirIno) {
-    (void)listedDirIno;
-    return true;
+    return listedDirIno != 0;
 }
 
 // A readdir postfilter reply is a fuse_read_out header followed by the fuse_dirent records that

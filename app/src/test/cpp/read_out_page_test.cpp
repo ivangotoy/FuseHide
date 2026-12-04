@@ -48,6 +48,13 @@ std::vector<char> Reply(uint32_t again) {
 }
 }  // namespace
 
+// Without the listed directory a record could only be matched by name, at any depth: an entry
+// Android/data/<pkg>/files/<name> the config never named would be hidden like a root entry <name>.
+TEST(a_postfilter_page_of_an_unknown_directory_is_not_filtered_by_name) {
+    CHECK(!MayFilterReadOutRecords(0));
+    CHECK(MayFilterReadOutRecords(42));
+}
+
 TEST(postfilter_payload_is_the_reply_after_the_header) {
     const auto reply = Reply(0);
     CHECK(ReadOutPayloadSize(reply.data(), reply.size()) == 64);
