@@ -46,8 +46,9 @@ std::string EmulatedRootForUser(uint32_t userId);
 // the daemon's own user, never by another user's /storage/emulated/<n> seen through it.
 bool MayClaimSessionRoot(std::string_view rootPath, uint32_t ownUserId);
 // A child of an emulated session's FUSE_ROOT_ID (/storage/emulated) named after an Android user:
-// the path it stands for, and whether it is the daemon's own root (the only one that may claim the
-// session's root slot). sessionRoot is the root the session registered from its source path.
+// the path it stands for, and whether it is the daemon's own root (only that one is claimed as the
+// session's root slot from this lookup). sessionRoot is the root the session registered from its
+// source path; another user's child is named only when that is the own /storage/emulated/<user>.
 struct EmulatedRootChild {
     std::string path;
     bool ownRoot = false;

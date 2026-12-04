@@ -100,11 +100,19 @@ bool MayClaimSessionRoot(std::string_view rootPath, uint32_t ownUserId) {
     return !user || *user == ownUserId;
 }
 
-std::optional<EmulatedRootChild> EmulatedRootChildForName(
-    std::string_view name, uint32_t ownUserId, [[maybe_unused]] std::string_view sessionRoot) {
-    if (CanonicalizeHiddenEntryNameForMatch(name) != std::to_string(ownUserId))
+std::optional<EmulatedRootChild> EmulatedRootChildForName(std::string_view name, uint32_t ownUserId,
+                                                          std::string_view sessionRoot) {
+    const std::string canonical = CanonicalizeHiddenEntryNameForMatch(name);
+    if (canonical == std::to_string(ownUserId))
+        return EmulatedRootChild{EmulatedRootForUser(ownUserId), true};
+    // A clone profile's volume is served in a second session of this daemon on the same
+    // /storage/emulated source; its tree is another user's child of FUSE_ROOT_ID.
+    if (sessionRoot != EmulatedRootForUser(ownUserId))
         return std::nullopt;
-    return EmulatedRootChild{EmulatedRootForUser(ownUserId), true};
+    const auto user = AndroidUserIdFromName(canonical);
+    if (!user)
+        return std::nullopt;
+    return EmulatedRootChild{EmulatedRootForUser(*user), false};
 }
 
 std::string SessionRootPathForSource(std::string_view sourcePath, uint32_t ownUserId) {
