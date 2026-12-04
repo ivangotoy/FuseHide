@@ -31,7 +31,7 @@ TEST(an_inferred_parent_path_does_not_refute_a_mark) {
     CHECK(!MarkRefutedByReply(false, true, false, false));
 }
 
-TEST(listings_follow_inode_marks_only_with_node_deleted) {
-    CHECK(ListingFollowsInodeMarks(true));
-    CHECK(!ListingFollowsInodeMarks(false));
+TEST(listings_under_a_verified_parent_follow_inode_marks_only_with_node_deleted) {
+    CHECK(ListingFollowsInodeMarks(true, true));
+    CHECK(!ListingFollowsInodeMarks(false, true));
 }

@@ -63,7 +63,8 @@ bool BuildUncachedSensitiveDirentplusPayload(const char* data, size_t size,
                                              VisibleDirNlinkFn visibleNlink, std::vector<char>* out,
                                              size_t* uncachedCount);
 
-bool ShouldFilterTrackedHiddenDirentInode(uint32_t uid, uint64_t childIno, std::string_view name);
+bool ShouldFilterTrackedHiddenDirentInode(uint32_t uid, uint64_t childIno, std::string_view name,
+                                          bool parentPathVerified);
 bool ShouldFilterDirentForParentPath(uint32_t uid, std::string_view parentPath, uint64_t childIno,
                                      std::string_view name);
 bool BuildFilteredDirentPayloadForParentPath(

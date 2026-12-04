@@ -79,13 +79,14 @@ bool BuildUncachedSensitiveDirentplusPayload(const char* data, size_t size,
                                           uncachedCount);
 }
 
-bool ShouldFilterTrackedHiddenDirentInode(uint32_t uid, uint64_t childIno, std::string_view name) {
+bool ShouldFilterTrackedHiddenDirentInode(uint32_t uid, uint64_t childIno, std::string_view name,
+                                          bool parentPathVerified) {
     if (!HiddenPathPolicy::IsTestHiddenUid(uid) || childIno == 0) {
         return false;
     }
     // A listing record's node may be a new node at a reused address that still carries a dead
     // node's mark; without NodeDeleted nothing drops that mark first (MarkRefutedByReply).
-    if (!ListingFollowsInodeMarks(gOriginalNodeDeleted.get() != nullptr)) {
+    if (!ListingFollowsInodeMarks(gOriginalNodeDeleted.get() != nullptr, parentPathVerified)) {
         return false;
     }
     if (!IsTrackedHiddenSubtreeInode(uid, childIno)) {
@@ -103,8 +104,9 @@ bool ShouldFilterDirentForParentPath(uint32_t uid, std::string_view parentPath, 
         return false;
     }
     // Prefer exact inode matches when a hidden child inode is already known, then fall back to
-    // exact path matching for the recovered visible parent directory.
-    if (ShouldFilterTrackedHiddenDirentInode(uid, childIno, name)) {
+    // exact path matching for the recovered visible parent directory. That parent is the last one
+    // seen, not a verified path of this listing.
+    if (ShouldFilterTrackedHiddenDirentInode(uid, childIno, name, false)) {
         return true;
     }
     const std::string childPath = HiddenPathPolicy::JoinPathComponent(parentPath, name);
@@ -122,6 +124,7 @@ bool DirentFilter::BuildFilteredDirentPayload(const char* data, size_t size, uin
     out->reserve(size);
     size_t offset = 0;
     size_t removed = 0;
+    const bool parentPathVerified = ino != 0 && LookupTrackedPathForInode(ino).has_value();
     while (offset <= size && size - offset >= offsetof(fuse_dirent, name)) {
         const auto* dirent = reinterpret_cast<const fuse_dirent*>(data + offset);
         size_t recordSize = 0;
@@ -130,7 +133,7 @@ bool DirentFilter::BuildFilteredDirentPayload(const char* data, size_t size, uin
         }
         const std::string_view name(dirent->name, dirent->namelen);
         if (ShouldFilterTrackedHiddenDirentInode(uid, ListingRecordNodeId(data + offset, false),
-                                                 name) ||
+                                                 name, parentPathVerified) ||
             HiddenPathPolicy::ShouldFilterHiddenRootDirent(uid, ino, name, requireParentMatch)) {
             removed++;
         } else {
@@ -195,6 +198,7 @@ bool DirentFilter::BuildFilteredDirentplusPayload(const char* data, size_t size,
     out->reserve(size);
     size_t offset = 0;
     size_t removed = 0;
+    const bool parentPathVerified = ino != 0 && LookupTrackedPathForInode(ino).has_value();
     constexpr size_t kHeaderSize = kFuseEntryOutWireSize + offsetof(fuse_dirent, name);
     while (offset <= size && size - offset >= kHeaderSize) {
         const auto* dirent =
@@ -205,7 +209,7 @@ bool DirentFilter::BuildFilteredDirentplusPayload(const char* data, size_t size,
         }
         const std::string_view name(dirent->name, dirent->namelen);
         if (ShouldFilterTrackedHiddenDirentInode(uid, ListingRecordNodeId(data + offset, true),
-                                                 name) ||
+                                                 name, parentPathVerified) ||
             HiddenPathPolicy::ShouldFilterHiddenRootDirent(uid, ino, name, requireParentMatch)) {
             removed++;
         } else {

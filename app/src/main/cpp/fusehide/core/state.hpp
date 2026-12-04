@@ -761,8 +761,10 @@ inline bool MarkRefutedByReply(bool nodeDeletedHooked, bool marked, bool parentP
                                bool pathHiddenByAnyRule) {
     return !nodeDeletedHooked && marked && parentPathVerified && !pathHiddenByAnyRule;
 }
-// Whether a listing filter may hide a record because of its node's inode mark.
-inline bool ListingFollowsInodeMarks(bool nodeDeletedHooked) {
+// Whether a listing filter may hide a record because of its node's inode mark, given whether the
+// listing's parent path is one MediaProvider verified (so the path rules can judge the record).
+inline bool ListingFollowsInodeMarks(bool nodeDeletedHooked, bool parentPathVerified) {
+    (void)parentPathVerified;
     return nodeDeletedHooked;
 }
 // MediaProvider just named node ino under path: drop the node's hidden marks when the reply
