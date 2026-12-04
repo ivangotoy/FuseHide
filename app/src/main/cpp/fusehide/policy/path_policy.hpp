@@ -62,6 +62,9 @@ std::optional<EmulatedRootChild> EmulatedRootChildForName(std::string_view name,
 std::vector<std::string> ReloadEntryNamesForTrackedRoot(const CompiledHideRule* rule, uint64_t ino,
                                                         std::string_view path, uint64_t slotRoot);
 // Whether a reload sweeps every entry of that user root: it is one and the rule hides all there.
+// The storage root a root-slot claim from a lookup stands for: the root of a MediaProvider path
+// that names a direct entry of it (/storage/emulated/<user>/<name>), nothing for any other path.
+std::optional<std::string> RootPathForRootChildPath(std::string_view childPath);
 bool ReloadSweepsTrackedRoot(const CompiledHideRule* rule, uint64_t ino, std::string_view path,
                              uint64_t slotRoot);
 // The visible root a FUSE session serves, from the source path MediaProvider started it on

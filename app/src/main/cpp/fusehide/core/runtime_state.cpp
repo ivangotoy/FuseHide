@@ -1864,6 +1864,11 @@ extern "C" bool WrappedShouldNotCache(void* fuse, AbiStringParam pathArg) {
         // Learn the parent for *all* request UIDs: waiting until a restricted
         // UID looks up a hidden name can fail when the dentry is already cached.
         RememberRootParentInode(gCurrentLookupParentInode, "should_not_cache_path");
+        // Record the root this claim stands for, as getattr and listing claims do; otherwise
+        // the slot keeps the registered root, another user's tree when user 0 and its clone
+        // reach each other's tree, and a hide-all reload sweep would list that tree.
+        if (const auto rootPath = RootPathForRootChildPath(path))
+            RememberTrackedPathForInode(gCurrentLookupParentInode, *rootPath);
         if (gCurrentLookupUid != 0 &&
             HiddenPathPolicy::IsExactHiddenTargetPath(gCurrentLookupUid, path))
             gTrackRootHiddenLookup = true;

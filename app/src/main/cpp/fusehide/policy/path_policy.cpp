@@ -137,6 +137,14 @@ bool ReloadSweepsTrackedRoot(const CompiledHideRule* rule, uint64_t ino, std::st
     return IsUserRootOutsideSlot(rule, ino, path, slotRoot) && HideAllForStorageRoot(*rule, path);
 }
 
+std::optional<std::string> RootPathForRootChildPath(std::string_view childPath) {
+    const auto root = VisibleStorageRootForPath(childPath);
+    if (!root || childPath.size() <= root->size() + 1 || childPath[root->size()] != '/' ||
+        childPath.find('/', root->size() + 1) != std::string_view::npos)
+        return std::nullopt;
+    return std::string(*root);
+}
+
 std::string SessionRootPathForSource(std::string_view sourcePath, uint32_t ownUserId) {
     const std::string user = std::to_string(ownUserId);
     const std::string ownRoot = EmulatedRootForUser(ownUserId);
