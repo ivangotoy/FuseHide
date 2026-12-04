@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "fusehide/filters/dirent_filter.hpp"
+#include "fusehide/filters/listing_scope.hpp"
 #include "fusehide/filters/sensitive_direntplus_cache.hpp"
 
 namespace fusehide {
@@ -124,7 +125,7 @@ bool DirentFilter::BuildFilteredDirentPayload(const char* data, size_t size, uin
     out->reserve(size);
     size_t offset = 0;
     size_t removed = 0;
-    const bool parentPathVerified = ino != 0 && LookupTrackedPathForInode(ino).has_value();
+    const bool parentPathVerified = ListingParentJudgedByPath(uid, ino);
     while (offset <= size && size - offset >= offsetof(fuse_dirent, name)) {
         const auto* dirent = reinterpret_cast<const fuse_dirent*>(data + offset);
         size_t recordSize = 0;
@@ -198,7 +199,7 @@ bool DirentFilter::BuildFilteredDirentplusPayload(const char* data, size_t size,
     out->reserve(size);
     size_t offset = 0;
     size_t removed = 0;
-    const bool parentPathVerified = ino != 0 && LookupTrackedPathForInode(ino).has_value();
+    const bool parentPathVerified = ListingParentJudgedByPath(uid, ino);
     constexpr size_t kHeaderSize = kFuseEntryOutWireSize + offsetof(fuse_dirent, name);
     while (offset <= size && size - offset >= kHeaderSize) {
         const auto* dirent =

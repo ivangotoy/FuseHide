@@ -566,6 +566,7 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
                 FilterReplyBufPayload(buf, size,
                                       ReplyBufFilterContext{
                                           .filterUid = filterUid,
+                                          .filterIno = filterIno,
                                           .requireParentMatch = false,
                                           .enableAutoFallback = true,
                                       },

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "fusehide/filters/reply_buf_filter.hpp"
+#include "fusehide/filters/listing_scope.hpp"
 #include "fusehide/filters/read_out_page.hpp"
 
 namespace fusehide {
@@ -53,12 +54,13 @@ ReplyBufFilterResult FilterReplyBufPayload(const char* buf, size_t size,
     }
 
     if (context.enableAutoFallback) {
-        if (DirentFilter::BuildFilteredDirentplusPayload(buf, size, context.filterUid, 0,
+        const uint64_t listedDir = AutoFallbackListedDir(context.filterIno);
+        if (DirentFilter::BuildFilteredDirentplusPayload(buf, size, context.filterUid, listedDir,
                                                          filteredStorage, &removedCount, false)) {
             return {filteredStorage->data(), filteredStorage->size(), "auto_direntplus",
                     removedCount};
         }
-        if (DirentFilter::BuildFilteredDirentPayload(buf, size, context.filterUid, 0,
+        if (DirentFilter::BuildFilteredDirentPayload(buf, size, context.filterUid, listedDir,
                                                      filteredStorage, &removedCount, false)) {
             return {filteredStorage->data(), filteredStorage->size(), "auto_dirent", removedCount};
         }

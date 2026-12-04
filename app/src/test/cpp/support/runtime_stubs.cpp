@@ -41,6 +41,14 @@ std::shared_ptr<const CompiledHideRule> RuleForAnyPackage() {
 uint64_t CurrentRootParentInode() {
     return gStubRootParent;
 }
+// Every stub path counts as one MediaProvider verified.
+std::optional<std::string> LookupVerifiedTrackedPathForInode(uint64_t ino) {
+    const auto it = gStubTrackedPaths.find(ino);
+    if (it == gStubTrackedPaths.end()) {
+        return std::nullopt;
+    }
+    return it->second;
+}
 std::optional<std::string> LookupTrackedPathForInode(uint64_t ino) {
     const auto it = gStubTrackedPaths.find(ino);
     if (it == gStubTrackedPaths.end()) {
