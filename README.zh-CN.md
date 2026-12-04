@@ -198,6 +198,8 @@ Unicode policy 会识别 default-ignorable 字符并对相关比较路径进行�
 
 这部分不能和普通路径隐藏混为一谈：普通 `/sdcard` 配置隐藏直接发生在 FUSE request/reply 链路中，即使设备没有运行 fuse-bpf，普通路径过滤仍然可以工作。
 
+运行 fuse-bpf 时，内核会直接从下层文件系统提供 `Android/data` 与 `Android/obb`。其中只有目录列举，以及内核无法仅凭权限位判定的条目 lookup，仍会到达 MediaProvider。因此位于 `Android/data` 或 `Android/obb` 内的配置目标会从列举结果中移除，但已经知道其确切路径的应用仍可以通过内核访问它；FuseHide 不会把这些路径从 fuse-bpf 中收回。
+
 ## 配置模型
 
 FuseHide 的运行时 `HideConfig` 主要包含：

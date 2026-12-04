@@ -190,6 +190,8 @@ The Unicode policy recognizes default-ignorable characters and normalizes the af
 
 This special-path work should not be confused with normal configured path hiding: ordinary `/sdcard` filtering is implemented through the FUSE request/reply path even when fuse-bpf is not running.
 
+When fuse-bpf is running, the kernel serves `Android/data` and `Android/obb` from the lower filesystem itself. Only directory listings there, and lookups of their entries that the kernel cannot settle from the permission bits, still reach MediaProvider. A configured target inside `Android/data` or `Android/obb` is therefore removed from listings, but an app that already knows its exact path can still reach it through the kernel; FuseHide does not take these paths away from fuse-bpf.
+
 ## Configuration model
 
 FuseHide maintains a runtime `HideConfig` with these main fields:
