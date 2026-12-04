@@ -17,6 +17,7 @@
 
 #include "fusehide/core/root_snapshot_cache.hpp"
 #include "fusehide/filters/dirent_filter.hpp"
+#include "fusehide/filters/read_out_page.hpp"
 #include "fusehide/filters/readdir_cookie.hpp"
 #include "fusehide/filters/reply_buf_filter.hpp"
 #include "fusehide/policy/path_policy.hpp"
@@ -540,19 +541,13 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
                 InvalidateFilteredParentChildren(filterUid, *fallbackParentPath, removedEntries);
                 ClearRecentHiddenParentPath(filterUid);
             } else if (size >= sizeof(fuse_read_out) && fallbackParentPath.has_value()) {
-                const auto* readOut = reinterpret_cast<const fuse_read_out*>(buf);
-                const size_t payloadSize =
-                    std::min<size_t>(readOut->size, size - sizeof(fuse_read_out));
+                const size_t payloadSize = ReadOutPayloadSize(buf, size);
                 std::vector<char> filteredPayload;
                 if (BuildFilteredDirentPayloadForParentPath(
                         buf + sizeof(fuse_read_out), payloadSize, filterUid, *fallbackParentPath,
                         &filteredPayload, &removedCount, &removedEntries)) {
-                    fuse_read_out patched = *readOut;
-                    patched.size = static_cast<uint32_t>(filteredPayload.size());
-                    filteredStorage.resize(sizeof(patched) + filteredPayload.size());
-                    std::memcpy(filteredStorage.data(), &patched, sizeof(patched));
-                    std::memcpy(filteredStorage.data() + sizeof(patched), filteredPayload.data(),
-                                filteredPayload.size());
+                    BuildFilteredReadOutReply(buf, filteredPayload, removedCount,
+                                              &filteredStorage);
                     replyBuf = filteredStorage.data();
                     replySize = filteredStorage.size();
                     filterMode = "fallback_parent_read_out_dirent";
