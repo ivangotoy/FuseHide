@@ -23,6 +23,7 @@ import android.content.ContextWrapper;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Process;
+import io.github.xiaotong6666.fusehide.config.CompanionTrust;
 import io.github.xiaotong6666.fusehide.config.HideConfigNativeBridge;
 import io.github.xiaotong6666.fusehide.config.MediaPackages;
 import io.github.xiaotong6666.fusehide.util.Logger;
@@ -99,6 +100,7 @@ public final class StatusBroadcastReceiver extends BroadcastReceiver {
                 LOGGER.e("invalid pkg " + pendingIntent.getCreatorPackage());
                 return;
             }
+            if (!CompanionTrust.isTrusted(owner)) return;
 
             String token = intent.getStringExtra(EXTRA_STATUS_QUERY_TOKEN);
             if (token == null || token.isEmpty() || !statusProbeInFlight.compareAndSet(false, true)) return;

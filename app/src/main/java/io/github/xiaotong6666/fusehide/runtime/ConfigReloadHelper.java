@@ -20,6 +20,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
+import io.github.xiaotong6666.fusehide.config.CompanionTrust;
 import io.github.xiaotong6666.fusehide.config.HideConfig;
 import io.github.xiaotong6666.fusehide.config.HideConfigNativeBridge;
 import io.github.xiaotong6666.fusehide.config.HideConfigStore;
@@ -119,6 +120,7 @@ final class ConfigReloadHelper {
     }
 
     private static void sendConfigStatus(Context context, String requestedToken, boolean applied, String message) {
+        if (!CompanionTrust.isTrusted(context)) return;
         context.sendBroadcast(new Intent(HideConfigStore.ACTION_SET_CONFIG_STATUS)
                 .setPackage(APP_PACKAGE)
                 .putExtra(HideConfigStore.EXTRA_RELOAD_TOKEN, requestedToken)

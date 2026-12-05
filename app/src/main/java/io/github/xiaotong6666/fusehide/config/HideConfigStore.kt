@@ -315,6 +315,7 @@ object HideConfigStore {
     /** Calls the rules provider of this process's user, or of user 0 first in another user. */
     @JvmStatic
     fun callProvider(context: Context, method: String): Bundle? {
+        if (!CompanionTrust.isTrusted(context)) return null
         CrossUserConfig.providerAuthorities(CrossUserConfig.userIdOfUid(android.os.Process.myUid())).forEach { authority ->
             try {
                 context.contentResolver.call(authority, method, null, null)?.let { return it }
@@ -368,6 +369,10 @@ object HideConfigStore {
     @JvmStatic
     fun requestInjectedProcessConfigBundle(context: Context, callback: ConfigBundleCallback) {
         val appContext = context.applicationContext ?: context
+        if (!CompanionTrust.isTrusted(appContext)) {
+            callback.onBundle(null)
+            return
+        }
         val requestToken = UUID.randomUUID().toString()
         val replyAction = "$ACTION_SET_HIDE_CONFIG.$requestToken"
         val finished = AtomicBoolean(false)

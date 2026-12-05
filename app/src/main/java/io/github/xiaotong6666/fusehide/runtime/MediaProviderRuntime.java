@@ -22,6 +22,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Handler;
 import android.os.Looper;
+import io.github.xiaotong6666.fusehide.config.CompanionTrust;
 import io.github.xiaotong6666.fusehide.config.CrossUserConfig;
 import io.github.xiaotong6666.fusehide.config.DebugLogSettings;
 import io.github.xiaotong6666.fusehide.config.HideConfig;
@@ -136,6 +137,7 @@ public final class MediaProviderRuntime {
                 public void onReceive(Context context, Intent intent) {
                     if (!started || intent == null) return;
                     try {
+                        if (!CompanionTrust.isTrusted(app)) return;
                         final String queryToken = intent.getStringExtra(HideConfigStore.EXTRA_QUERY_TOKEN);
                         final HideConfig config = ConfigReloadHelper.currentNativeHideConfig();
                         Intent reply = new Intent(HideConfigStore.ACTION_SET_APPLIED_HIDE_CONFIG)
