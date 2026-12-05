@@ -629,7 +629,7 @@ https://github.com/XiaoTong6666/FuseHide/releases
 
 发布工作流会同时生成 APK 与独立 Zygisk module ZIP。
 
-本 fork 通过 `.forgejo/workflows/module-release.yml`（手动触发）发布：它合并上游 `main`，运行单元测试，使用 fork 的签名密钥构建 release 模块 zip，并以版本 `1.<commit count>-ci<run>` 发布到 fork 的 Forgejo releases 页面。
+本 fork 通过 `.forgejo/workflows/module-release.yml`（手动触发）发布：它合并上游 `main`，运行单元测试，以非特权用户使用一次性密钥构建 release 模块 zip，在该用户的进程全部结束后由 root 使用 fork 的签名密钥重新签名（仅 APK 签名方案 v2），检查签名证书是否为 fork 的证书，并以版本 `1.<commit count>-ci<run>` 发布到 fork 的 Forgejo releases 页面。
 
 ## 许可证
 

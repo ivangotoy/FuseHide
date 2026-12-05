@@ -8,7 +8,9 @@
 #                                   push merge -> publish -> commit update.json
 # The module zip of this repo is also a v2-signed APK (the installer pm-installs the zip itself), so
 # the release step never rewrites it: build() writes version (-ci<run>) and updateJson into
-# module.prop before signing, and the release step only checks them and publishes the bytes as built.
+# module.prop, the build step signs the zip, and the release step only checks them and publishes the
+# bytes as signed. The build user signs with a throwaway key only; root replaces that signature with
+# the fork key after the build user's processes are gone, and the signing secrets never reach it.
 # The release step runs this script and the config as fetched from the dispatched
 # commit, never the copies in the build workspace. A failure before publish
 # deletes the draft once the forge confirms it is still one (a lost reply to the
@@ -24,6 +26,8 @@
 #   UPDATE_JSON_PATH                update.json path in main (default .forgejo/update.json)
 #   SYNC_ROOT_PROP                  fork-owned module.prop in main kept at the released version
 #   CHANGELOG_PATH                  changelog file in the tree ("" = none)
+#   SIGN_CERT_SHA256                build step: SHA-256 of the certificate the signed zip must carry
+#   APKSIGNER_JAR, APKSIGNER_JAR_SHA256  build step: the apksigner.jar root signs with, and its sha256
 #   build()                         runs in the tree, leaves the module zip at "$OUT/module.zip"
 #   prebuilt()                      instead of merge + build: puts an upstream release zip at
 #                                   "$OUT/module.zip" and a one-line source note in "$OUT/upstream-desc"
@@ -69,7 +73,7 @@ live_tasks_of() {
 }
 load_conf() {
     UPSTREAM_URL="" UPSTREAM_BRANCH="" ZIP_PREFIX="${REPOSITORY#*/}" VERSION_CODE_FLOOR=0 VERSION_CODE_OFFSET=0
-    UPDATE_JSON_PATH=".forgejo/update.json" SYNC_ROOT_PROP="" CHANGELOG_PATH=""
+    UPDATE_JSON_PATH=".forgejo/update.json" SYNC_ROOT_PROP="" CHANGELOG_PATH="" APKSIGNER_JAR="" APKSIGNER_JAR_SHA256=""
     # the hooks come from the conf only, never from functions the caller exported
     unset -f build prebuilt release_files
     . "$1"
@@ -83,11 +87,20 @@ if [ "$MODE" = build-user ]; then
 fi
 
 if [ "$MODE" = build ]; then
+    # The signing secrets stay in root's part of this step: from here on they are shell variables
+    # exported to no child (the build user never gets them), and a build without them is refused.
+    export -n SIGN_KEYSTORE_B64 SIGN_KEY_ALIAS SIGN_STORE_PASSWORD SIGN_KEY_PASSWORD
+    for v in SIGN_KEYSTORE_B64 SIGN_KEY_ALIAS SIGN_STORE_PASSWORD SIGN_KEY_PASSWORD; do
+        [ -n "${!v:-}" ] || die "$v is not set: refusing a build with a throwaway key (the app could never update)"
+    done
     cd "$WORK"
     rm -rf "$OUT"; mkdir -p "$OUT"
     git checkout -q -B main "$BASE_SHA"
     # the config of the commit being built, not of whatever the caller had checked out
     load_conf .forgejo/module-ci.conf
+    [[ "${SIGN_CERT_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || die "SIGN_CERT_SHA256 is not a SHA-256 digest"
+    [[ "$APKSIGNER_JAR" == /* && "$APKSIGNER_JAR_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "APKSIGNER_JAR and APKSIGNER_JAR_SHA256 do not name the signer"
+    [ -n "${JAVA_HOME_21:-}" ] && [ -x "$JAVA_HOME_21/bin/java" ] || die "JAVA_HOME_21 has no bin/java to run the signer"
     printf '.ci-out/\n.ci-home/\n' >> .git/info/exclude
     SRC_SHA="$BASE_SHA" UP_SHA="" DESC=""
     if ! declare -F prebuilt >/dev/null && [ -n "$UPSTREAM_URL" ]; then
@@ -110,12 +123,12 @@ if [ "$MODE" = build ]; then
     chown -R "$BUILD_UID:$BUILD_UID" "$WORK" "$OUT"
     log "building $SRC_SHA as uid $BUILD_UID"
     build_rc=0
-    # The build user gets exactly the variables below. The signing secrets go by environment only,
-    # never as argv (an `env -i NAME=value` argv is readable in /proc by other local users): take
-    # the export off every other variable (not unset: the caller may export a name this script uses,
-    # such as WORK, OUT or BUILD_UID), export these with the builtin, and let env(1) drop by name
-    # whatever bash cannot un-export (names that are not identifiers, exported functions).
-    (   keep=" PATH JAVA_HOME JAVA_HOME_21 JAVA_HOME_26 SIGN_KEYSTORE_B64 SIGN_KEY_ALIAS SIGN_STORE_PASSWORD SIGN_KEY_PASSWORD SERVER_URL REPOSITORY BASE_SHA RUN_NUMBER GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME "
+    # The build user gets exactly the variables below, never the signing secrets (root signs after
+    # the kill, below): take the export off every other variable (not unset: the caller may export a
+    # name this script uses, such as WORK, OUT or BUILD_UID), export these with the builtin, and let
+    # env(1) drop by name whatever bash cannot un-export (names that are not identifiers, exported
+    # functions).
+    (   keep=" PATH JAVA_HOME JAVA_HOME_21 JAVA_HOME_26 SERVER_URL REPOSITORY BASE_SHA RUN_NUMBER GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME "
         drop=()
         for v in $(compgen -e); do
             case "$keep" in *" $v "*) ;; *) export -n "$v" 2>/dev/null || drop+=(-u "$v") ;; esac
@@ -126,8 +139,6 @@ if [ "$MODE" = build ]; then
         export PATH GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME HOME="$WORK/.ci-home" LANG=C.UTF-8 GRADLE_USER_HOME=/ci/gradle \
             JAVA_HOME="${JAVA_HOME:-}" JAVA_HOME_21="${JAVA_HOME_21:-}" JAVA_HOME_26="${JAVA_HOME_26:-}" \
             ANDROID_HOME=/opt/android-sdk ANDROID_SDK_ROOT=/opt/android-sdk \
-            SIGN_KEYSTORE_B64="${SIGN_KEYSTORE_B64:-}" SIGN_KEY_ALIAS="${SIGN_KEY_ALIAS:-}" \
-            SIGN_STORE_PASSWORD="${SIGN_STORE_PASSWORD:-}" SIGN_KEY_PASSWORD="${SIGN_KEY_PASSWORD:-}" \
             SERVER_URL="$SERVER_URL" REPOSITORY="$REPOSITORY" BASE_SHA="$BASE_SHA" RUN_NUMBER="${RUN_NUMBER:-}" OUT="$OUT"
         exec env ${drop[@]+"${drop[@]}"} setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups \
             bash "$WORK/.forgejo/module-ci.sh" build-user "$WORK"
@@ -156,6 +167,36 @@ if [ "$MODE" = build ]; then
     [ -f "$OUT/module.zip" ] || die "build left no $OUT/module.zip"
     [ -f "$OUT/upstream-desc" ] && DESC="$(head -n1 "$OUT/upstream-desc")"
     printf '%s\n' "$DESC" > "$OUT/desc"
+    # Signing, the last change to the zip bytes. The zip leaves OUT first, so a failure from here on
+    # leaves nothing to publish. The signer is the pinned apksigner.jar, copied into a root-only
+    # directory and run there by the image's JDK: the SDK mount is writable by the build user, so
+    # neither its apksigner wrapper (java from PATH, a library path in the SDK) nor the jar in place
+    # is trusted. The key is decoded into that directory only and the passwords reach the signer only
+    # as its environment (env: forms), never argv. apksigner drops the throwaway signature.
+    SIGN_DIR="$(mktemp -d)"
+    trap 'rm -rf "$SIGN_DIR"' EXIT
+    cp -- "$OUT/module.zip" "$SIGN_DIR/built.zip"
+    rm -f -- "$OUT/module.zip"
+    cp -- "$APKSIGNER_JAR" "$SIGN_DIR/apksigner.jar"
+    [ "$(sha "$SIGN_DIR/apksigner.jar")" = "$APKSIGNER_JAR_SHA256" ] || die "$APKSIGNER_JAR is not the pinned apksigner.jar"
+    (umask 077; printf '%s' "$SIGN_KEYSTORE_B64" | base64 -d > "$SIGN_DIR/fork.p12") || die "SIGN_KEYSTORE_B64 is not base64"
+    (cd "$SIGN_DIR" && SIGN_STORE_PASSWORD="$SIGN_STORE_PASSWORD" SIGN_KEY_PASSWORD="$SIGN_KEY_PASSWORD" \
+        "$JAVA_HOME_21/bin/java" -Djava.io.tmpdir="$SIGN_DIR" -jar "$SIGN_DIR/apksigner.jar" sign \
+        --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false \
+        --min-sdk-version 31 --ks "$SIGN_DIR/fork.p12" --ks-type PKCS12 --ks-key-alias "$SIGN_KEY_ALIAS" \
+        --ks-pass env:SIGN_STORE_PASSWORD --key-pass env:SIGN_KEY_PASSWORD --out "$SIGN_DIR/module.zip" "$SIGN_DIR/built.zip") >&2 \
+        || die "signing failed"
+    rm -f -- "$SIGN_DIR/fork.p12"
+    (cd "$SIGN_DIR" && "$JAVA_HOME_21/bin/java" -Djava.io.tmpdir="$SIGN_DIR" -jar "$SIGN_DIR/apksigner.jar" verify \
+        --min-sdk-version 31 --print-certs --verbose "$SIGN_DIR/module.zip") > "$SIGN_DIR/verify" 2>&1 \
+        || { cat "$SIGN_DIR/verify" >&2; die "the signed zip does not verify"; }
+    grep -qx 'Verifies' "$SIGN_DIR/verify" && grep -qx 'Number of signers: 1' "$SIGN_DIR/verify" \
+        && [ "$(grep -E '^Verified using .*: true$' "$SIGN_DIR/verify")" = 'Verified using v2 scheme (APK Signature Scheme v2): true' ] \
+        || { cat "$SIGN_DIR/verify" >&2; die "the signed zip is not v2-only with one signer"; }
+    CERT="$(sed -n 's/^.*[Ss]igner.*: certificate SHA-256 digest: \([0-9a-f]\{64\}\)$/\1/p' "$SIGN_DIR/verify" | sort -u)"
+    [ "$CERT" = "$SIGN_CERT_SHA256" ] || die "the signer certificate ${CERT:-(none)} is not SIGN_CERT_SHA256 $SIGN_CERT_SHA256: nothing is published"
+    mv -- "$SIGN_DIR/module.zip" "$OUT/module.zip"
+    log "module.zip signed, certificate SHA-256 $CERT, zip sha256 $(sha "$OUT/module.zip")"
     log "build done"
     exit 0
 fi

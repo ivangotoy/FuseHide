@@ -23,6 +23,9 @@ jobs:
           BASE_SHA: ${{ github.sha }}
           # build() writes the -ci<run> version into module.prop before the zip (an APK) is signed
           RUN_NUMBER: ${{ github.run_number }}
+          # root's part of module-ci.sh build only: it un-exports these before any child runs, builds
+          # with a throwaway key as the build user, and signs the zip with the fork key after that
+          # user's processes are gone
           SIGN_KEYSTORE_B64: ${{ secrets.SIGN_KEYSTORE_B64 }}
           SIGN_KEY_ALIAS: ${{ secrets.SIGN_KEY_ALIAS }}
           SIGN_STORE_PASSWORD: ${{ secrets.SIGN_STORE_PASSWORD }}

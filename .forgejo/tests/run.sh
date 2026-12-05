@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline tests for the fork's release config: bash .forgejo/tests/run.sh [repo-root]
-# Made-up values only; needs bash, python3, base64, zip/unzip; keytool for the signing cases.
+# Made-up values only; needs bash, python3, base64, zip/unzip; keytool for the build() cases.
 # Not part of the module zip (the zip is the APK plus template/module).
 set -u
 ROOT="$(cd "${1:-$(dirname "$0")/../..}" && pwd)" || exit 2
@@ -46,25 +46,16 @@ EOF
     chmod +x "$W/gradlew"
 }
 
-make_key() {
-    rm -f "$SCRATCH/key.p12"
-    keytool -genkeypair -keystore "$SCRATCH/key.p12" -storetype PKCS12 -storepass "$PW" -keypass "$PW" \
-        -alias forkkey -keyalg RSA -keysize 2048 -validity 2 -dname CN=fixture >/dev/null 2>&1
-}
-
-# runs build() as module-ci.sh build-user does: bash with set -euo pipefail that exits after build
+# runs build() as module-ci.sh build-user does: bash with set -euo pipefail that exits after build,
+# with the build user's variables (never the signing secrets)
 run_build() {
-    local b64=""
-    [ -f "$SCRATCH/key.p12" ] && b64="$(base64 -w0 < "$SCRATCH/key.p12")"
-    [ -n "${T_NOKEY:-}" ] && b64=""
     (cd "$W" && env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$W/home" OUT="$W/out" STUB_LOG="$W/gradle.log" \
         STUB_FAIL="${STUB_FAIL:-}" JAVA_HOME_21="${JAVA_HOME:-/usr}" RUN_NUMBER="${T_RUN-7}" \
-        SIGN_KEYSTORE_B64="$b64" SIGN_KEY_ALIAS=forkkey SIGN_STORE_PASSWORD="$PW" SIGN_KEY_PASSWORD="$PW" \
         SERVER_URL="${T_SERVER:-https://forge.example.invalid}" REPOSITORY=owner/FuseHide \
         bash -c 'set -euo pipefail; git() { printf "%s\\n" "$*" >> "$STUB_LOG.git"; }; . "$1"; build' _ "$CONF") > "$W/build.out" 2>&1
 }
 
-if command -v keytool >/dev/null 2>&1 && make_key; then
+if command -v keytool >/dev/null 2>&1; then
     make_work ok; run_build; rc=$?
     check "build: exit 0" [ "$rc" = 0 ]
     check "build: module zip moved to OUT" [ -f "$W/out/module.zip" ]
@@ -76,13 +67,12 @@ if command -v keytool >/dev/null 2>&1 && make_key; then
     check "build: other module.prop lines unchanged" sh -c 'grep -v "^version=\|^updateJson=" "$1" | cmp -s - "$2"' _ \
         "$W/gradle.log.prop" <(printf '%s\n' "$PROP_TEXT" | grep -v '^version=\|^updateJson=')
     check "build: local.properties and sign dir owner-only during gradle" [ "$(tr '\n' ' ' < "$W/gradle.log.perm")" = "600 700 " ]
-    check "build: local.properties names the converted keystore" grep -qx "ANDROID_DEBUG_KEYSTORE=$W/home/sign/debug.keystore" "$W/gradle.log.props"
-    check "build: keystore opens as upstream expects (android/androiddebugkey)" grep -qx opened "$W/gradle.log.ks"
+    check "build: local.properties names the throwaway keystore" grep -qx "ANDROID_DEBUG_KEYSTORE=$W/home/sign/debug.keystore" "$W/gradle.log.props"
+    check "build: throwaway keystore opens as upstream expects (android/androiddebugkey)" grep -qx opened "$W/gradle.log.ks"
     check "build: native host tests run before gradle" sh -c 'head -n1 "$1" | grep -qx native-tests' _ "$W/gradle.log"
     check "build: gradle runs the unit tests and the release build" grep -qx 'gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease' "$W/gradle.log"
     check "build: sign dir removed after success" [ ! -e "$W/home/sign" ]
     check "build: local.properties removed after success" [ ! -e "$W/local.properties" ]
-    check "build: secrets not in the build log" sh -c '! grep -qF "$2" "$1"' _ "$W/build.out" "$PW"
 
     make_work fail; STUB_FAIL=1 run_build; rc=$?
     check "failed gradle: build fails" [ "$rc" != 0 ]
@@ -92,9 +82,6 @@ else
     skip "build cases: no keytool"
 fi
 
-make_work nokey; T_NOKEY=1 run_build; rc=$?
-check "no signing secret: build refused" [ "$rc" != 0 ]
-check "no signing secret: gradle never ran" [ ! -e "$W/gradle.log" ]
 make_work norun; T_RUN=x run_build; rc=$?
 check "bad run number: build refused" [ "$rc" != 0 ]
 make_work url; T_SERVER='https://forge.example.invalid/a|b' run_build; rc=$?
@@ -184,8 +171,11 @@ check "uninstall: other files kept" [ "$(find "$U/data" -name other.bin | wc -l)
 # PATH: setpriv records its argv and the SIGN_* names of the environment it hands on, runs the
 # build-user command without changing the uid and never runs a kill; chown only records. The
 # script copy's BUILD_UID is a uid with no process, or this test's own uid where a surviving
-# build-user task is wanted; nothing is ever killed.
-B="$SCRATCH/buildmode"; SHIMS="$B/shims"; mkdir -p "$SHIMS" "$B/home"
+# build-user task is wanted; nothing is ever killed. JAVA_HOME_21/bin/java is a python stand-in for
+# the signer: it records its argv, the SIGN_* names of its environment, the mode of the jar's
+# directory and the sha256 of its input; sign appends a marker, verify accepts only a marked zip and
+# prints the certificate digest STUB_CERT.
+B="$SCRATCH/buildmode"; SHIMS="$B/shims"; mkdir -p "$SHIMS" "$B/home" "$B/tmp" "$B/jdk/bin"
 printf '%s\n' '#!/usr/bin/env python3' 'import os, sys' \
     'log = os.path.join(os.path.dirname(os.path.abspath(__file__)), "calls.log")' \
     'args = sys.argv[1:]' 'n = 0' \
@@ -198,14 +188,43 @@ printf '%s\n' '#!/usr/bin/env python3' 'import os, sys' \
 printf '%s\n' '#!/usr/bin/env python3' 'import os, sys' \
     'with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "calls.log"), "a") as f:' \
     '    f.write("chown %s\n" % " ".join(sys.argv[1:]))' > "$SHIMS/chown"
-chmod +x "$SHIMS/setpriv" "$SHIMS/chown"
+printf '%s\n' '#!/usr/bin/env python3' 'import hashlib, os, shutil, stat, sys' \
+    'log = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "shims", "calls.log")' \
+    'a = sys.argv[1:]' 'i = a.index("-jar")' 'jar, cmd, rest = a[i + 1], a[i + 2], a[i + 3:]' \
+    'h = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()' \
+    'env = ",".join(sorted(k for k in os.environ if k.startswith("SIGN_")))' \
+    'mode = stat.S_IMODE(os.stat(os.path.dirname(jar)).st_mode)' \
+    'with open(log, "a") as f:' \
+    '    f.write("java %s | sign_env=%s | dir_mode=%o | in=%s\n" % (" ".join(a), env, mode, h(rest[-1])))' \
+    'if cmd == "sign":' \
+    '    ks = rest[rest.index("--ks") + 1]' \
+    '    with open(log, "a") as f:' '        f.write("ks %s %s\n" % (ks, h(ks)))' \
+    '    out = rest[rest.index("--out") + 1]' '    shutil.copyfile(rest[-1], out)' \
+    '    with open(out, "ab") as f:' '        f.write(b"signed by fixture\n")' \
+    '    sys.exit(0)' \
+    'if not open(rest[-1], "rb").read().endswith(b"signed by fixture\n"):' \
+    '    print("DOES NOT VERIFY")' '    sys.exit(1)' \
+    'print("Verifies")' 'print("Verified using v1 scheme (JAR signing): false")' \
+    'print("Verified using v2 scheme (APK Signature Scheme v2): true")' \
+    'print("Verified using v3 scheme (APK Signature Scheme v3): false")' \
+    'print("Number of signers: 1")' 'print("V2 Signer: certificate DN: CN=fixture")' \
+    'print("V2 Signer: certificate SHA-256 digest: " + os.environ["STUB_CERT"])' > "$B/jdk/bin/java"
+chmod +x "$SHIMS/setpriv" "$SHIMS/chown" "$B/jdk/bin/java"
+printf 'fixture-jar\n' > "$B/apksigner.jar"
+JARSHA="$(sha256sum < "$B/apksigner.jar" | cut -d' ' -f1)"
+FIXCERT="$(printf 'fixture-cert' | sha256sum | cut -d' ' -f1)"
+OTHERCERT="$(printf 'other-cert' | sha256sum | cut -d' ' -f1)"
+FIXKS="$(printf 'fixture-keystore-%s' 1)"
+FIXB64="$(printf '%s' "$FIXKS" | base64 -w0)"
+FIXKSSHA="$(printf '%s' "$FIXKS" | sha256sum | cut -d' ' -f1)"
 BM_PATH="$SHIMS:/usr/local/bin:/usr/bin:/bin"
 NOUID=3999999
 bm_work() {
     BW="$B/$1"; rm -rf "$BW"; mkdir -p "$BW/.forgejo"
     sed "s/^BUILD_UID=1000\$/BUILD_UID=$2/" "$CI" > "$BW/.forgejo/module-ci.sh"
     [ "$(grep -c "^BUILD_UID=$2\$" "$BW/.forgejo/module-ci.sh")" = 1 ] || return 1
-    printf '%s\n' 'UPSTREAM_URL=""' 'build() {' '    tr "\0" "\n" < "/proc/$$/environ" > "$OUT/bu-env"' \
+    printf '%s\n' 'UPSTREAM_URL=""' "SIGN_CERT_SHA256='${T_PIN-$FIXCERT}'" "APKSIGNER_JAR='$B/apksigner.jar'" \
+        "APKSIGNER_JAR_SHA256='${T_JARSHA-$JARSHA}'" 'build() {' '    tr "\0" "\n" < "/proc/$$/environ" > "$OUT/bu-env"' \
         '    printf "zip\n" > "$OUT/module.zip"' '}' > "$BW/.forgejo/module-ci.conf"
     git -C "$BW" init -q && git -C "$BW" add -A &&
         git -C "$BW" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm fixture
@@ -213,10 +232,15 @@ bm_work() {
 run_bm() {
     : > "$SHIMS/calls.log"
     [ "$(env -i PATH="$BM_PATH" bash -c 'command -v setpriv')" = "$SHIMS/setpriv" ] || return 99
-    (cd "$B" && env -i PATH="$BM_PATH" HOME="$B/home" SERVER_URL=https://forge.example.invalid \
+    (cd "$B" && env -i PATH="$BM_PATH" HOME="$B/home" TMPDIR="$B/tmp" SERVER_URL=https://forge.example.invalid \
         REPOSITORY=owner/FuseHide BASE_SHA="$(git -C "$BW" rev-parse HEAD)" RUN_NUMBER=7 \
+        JAVA_HOME_21="$B/jdk" STUB_CERT="${T_CERT:-$FIXCERT}" SIGN_KEYSTORE_B64="$FIXB64" SIGN_KEY_ALIAS=forkkey \
+        SIGN_STORE_PASSWORD="$PW" SIGN_KEY_PASSWORD="${T_KEYPW-$PW}" \
         bash "$BW/.forgejo/module-ci.sh" build "$BW") > "$BW.out" 2>&1
 }
+# line number of the first line of calls.log matching $1 (0: none)
+first_at() { grep -n -m1 -- "$1" "$SHIMS/calls.log" | cut -d: -f1 | grep . || echo 0; }
+last_at() { grep -n -- "$1" "$SHIMS/calls.log" | tail -n1 | cut -d: -f1 | grep . || echo 0; }
 
 check "kill check: live_tasks_of found in module-ci.sh" grep -q '^live_tasks_of() {$' "$CI"
 fn live_tasks_of > "$B/tasks.sh"
@@ -241,6 +265,44 @@ check "build step: the kill was repeated, never run" [ "$(grep -c ' kill -9 -1 '
 bm_work gone "$NOUID" && run_bm; rc=$?
 check "build step: no build-user task left: build done" [ "$rc" = 0 ]
 check "build step: module zip left in .ci-out" [ -f "$BW/.ci-out/module.zip" ]
+check "signing: the build user's environment holds no SIGN_* variable" \
+    sh -c '[ -s "$1" ] && ! grep -q "^SIGN_" "$1"' _ "$BW/.ci-out/bu-env"
+check "signing: setpriv hands no SIGN_* variable on" \
+    sh -c 'grep -q "^setpriv .* build-user " "$1" && ! grep "^setpriv " "$1" | grep -qv " | sign_env=\$"' _ "$SHIMS/calls.log"
+check "signing: no secret in any argv or in the build log" \
+    sh -c '! grep -qF -e "$2" -e "$3" "$1" && ! grep -qF -e "$2" -e "$3" "$4"' _ "$SHIMS/calls.log" "$PW" "$FIXB64" "$BW.out"
+check "signing: the signer runs after the last kill" \
+    sh -c '[ "$1" -gt 0 ] && [ "$2" -gt 0 ] && [ "$1" -gt "$2" ]' _ "$(first_at '^java ')" "$(last_at ' kill -9 -1 ')"
+check "signing: passwords reach the signer only as its environment" \
+    grep -q -- '--ks-pass env:SIGN_STORE_PASSWORD --key-pass env:SIGN_KEY_PASSWORD .* | sign_env=SIGN_KEY_PASSWORD,SIGN_STORE_PASSWORD | ' "$SHIMS/calls.log"
+check "signing: v2 only" \
+    grep -q -- ' sign --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false ' "$SHIMS/calls.log"
+ksline="$(grep -m1 '^ks ' "$SHIMS/calls.log")"; ksdir="$(dirname "$(printf '%s' "$ksline" | cut -d' ' -f2)" 2>/dev/null)"
+check "signing: key and pinned jar copy in a root-only directory, removed after" \
+    sh -c '[ "${2##* }" = "$3" ] && grep -q -- "-jar $1/apksigner.jar sign .* | dir_mode=700 | " "$4" && [ -n "$1" ] && [ ! -e "$1" ]' \
+    _ "$ksdir" "$ksline" "$FIXKSSHA" "$SHIMS/calls.log"
+check "signing: the published zip is the verified one" \
+    sh -c 'grep -q " verify .* | in=$(sha256sum < "$2" | cut -d" " -f1)\$" "$1" && tail -n1 "$2" | grep -qx "signed by fixture"' \
+    _ "$SHIMS/calls.log" "$BW/.ci-out/module.zip"
+
+bm_work nosecret "$NOUID" && T_KEYPW='' run_bm; rc=$?
+check "missing signing secret: build refused before the build user ran" \
+    sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "SIGN_KEY_PASSWORD is not set" "$2" && ! grep -q " build-user " "$3"' \
+    _ "$rc" "$BW.out" "$SHIMS/calls.log"
+check "missing signing secret: no zip" [ ! -e "$BW/.ci-out/module.zip" ]
+bm_work mismatch "$NOUID" && T_CERT="$OTHERCERT" run_bm; rc=$?
+check "signer certificate mismatch: build stopped" \
+    sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "is not SIGN_CERT_SHA256" "$2"' _ "$rc" "$BW.out"
+check "signer certificate mismatch: nothing to publish" [ ! -e "$BW/.ci-out/module.zip" ]
+T_JARSHA="$OTHERCERT" bm_work jarpin "$NOUID" && run_bm; rc=$?
+check "signer jar not the pinned one: build stopped, signer never ran, no zip" \
+    sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && [ "$2" = 0 ] && [ ! -e "$3" ]' _ "$rc" "$(first_at '^java ')" "$BW/.ci-out/module.zip"
+T_PIN='' bm_work nopin "$NOUID" && run_bm; rc=$?
+check "certificate pin missing: build refused before the build user ran" \
+    sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && ! grep -q " build-user " "$2"' _ "$rc" "$SHIMS/calls.log"
+check "config: the certificate pin is the fork's, and the workflow never overrides it" \
+    sh -c '[ "$(env -i bash -c ". \"\$1\"; printf %s \"\$SIGN_CERT_SHA256\"" _ "$1")" = "$3" ] && ! grep -q SIGN_CERT_SHA256 "$2"' \
+    _ "$CONF" "$ROOT/.forgejo/workflows/module-release.yml" 1b402993579aa2b445a89091455ac000c51bcebe6bac6f11be6e3ec6f9d95903
 
 echo "passed $PASS failed $FAIL skipped $SKIP"
 [ "$FAIL" = 0 ]
