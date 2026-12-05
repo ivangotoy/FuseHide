@@ -728,9 +728,14 @@ bool HiddenPathPolicy::ShouldFilterHiddenRootDirent(uint32_t uid, uint64_t ino,
     }
 
     if (!requireParentMatch) {
-        // Without a trusted parent inode/path we cannot tell whether this dirent belongs to
-        // /storage/emulated/0 or to an exempt subtree such as /storage/emulated/0/Android.
-        // Keep the legacy exact-name fallback, but do not apply hide-all wildcard filtering here.
+        // A listed directory whose path MediaProvider verified was judged by its path above: a
+        // same-named entry deeper in the tree stays listed. Without a verified directory we
+        // cannot tell whether this dirent belongs to /storage/emulated/0 or to an exempt subtree
+        // such as /storage/emulated/0/Android. Keep the exact-name fallback there only, and do
+        // not apply hide-all wildcard filtering here.
+        if (LookupVerifiedTrackedPathForInode(ino).has_value()) {
+            return false;
+        }
         return IsConfiguredHiddenRootEntryNameForRule(*rule, name);
     }
     const auto rootPath = LookupTrackedPathForInode(ino);

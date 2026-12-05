@@ -12,21 +12,24 @@ extern "C" int __android_log_print(int, const char*, const char*, ...) {
 namespace {
 std::shared_ptr<const fusehide::CompiledHideRule> gStubRule;
 std::unordered_map<uint64_t, std::string> gStubTrackedPaths;
+std::unordered_set<uint64_t> gStubInferredPaths;
 uint64_t gStubRootParent = 0;
 }  // namespace
 
 namespace hosttest {
 StubRuntime::StubRuntime(std::shared_ptr<const fusehide::CompiledHideRule> rule,
                          std::unordered_map<uint64_t, std::string> trackedPaths,
-                         uint64_t rootParent) {
+                         uint64_t rootParent, std::unordered_set<uint64_t> inferredPaths) {
     gStubRule = std::move(rule);
     gStubTrackedPaths = std::move(trackedPaths);
     gStubRootParent = rootParent;
+    gStubInferredPaths = std::move(inferredPaths);
 }
 StubRuntime::~StubRuntime() {
     gStubRule.reset();
     gStubTrackedPaths.clear();
     gStubRootParent = 0;
+    gStubInferredPaths.clear();
 }
 }  // namespace hosttest
 
@@ -41,10 +44,10 @@ std::shared_ptr<const CompiledHideRule> RuleForAnyPackage() {
 uint64_t CurrentRootParentInode() {
     return gStubRootParent;
 }
-// Every stub path counts as one MediaProvider verified.
+// Every stub path counts as one MediaProvider verified, except the inferred ones.
 std::optional<std::string> LookupVerifiedTrackedPathForInode(uint64_t ino) {
     const auto it = gStubTrackedPaths.find(ino);
-    if (it == gStubTrackedPaths.end()) {
+    if (it == gStubTrackedPaths.end() || gStubInferredPaths.contains(ino)) {
         return std::nullopt;
     }
     return it->second;

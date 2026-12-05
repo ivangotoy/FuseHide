@@ -159,6 +159,8 @@ FuseHide therefore covers multiple enumeration stages, including:
 
 `WrappedReplyBuf()` acts as a final FUSE-wire filtering layer. It recovers the request UID / inode / parent-path context, recognizes supported directory-entry payload layouts, removes entries matching the resolved hide rule, and forwards the rewritten reply buffer.
 
+A configured root entry is matched by its name alone only in listings whose directory FuseHide cannot place. A listing of a known directory is judged by that directory's path, so in a known directory below the root a same-named entry stays listed; the root listing itself keeps hiding the configured entries.
+
 ### Reply and cache handling
 
 A hidden target may already have a positive dentry, inode, or attribute cache entry. Without cache handling, an app could observe a path even after the policy says it should be hidden.

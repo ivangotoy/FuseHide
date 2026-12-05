@@ -167,6 +167,8 @@ native 层会 Hook 或包装包括以下路径：
 
 `WrappedReplyBuf()` 是最后一层 FUSE wire payload 过滤点。它会恢复当前请求的 UID / inode / parent path 上下文，识别已支持的目录项 payload 布局，移除命中当前隐藏规则的目录项，然后把重写后的 buffer 交回原始 `fuse_reply_buf`。
 
+只有在 FuseHide 无法确定被列出的目录时，才会仅按名称匹配已配置的根目录条目。已知目录的列表按该目录的路径判断，因此根目录以下的已知目录中的同名条目会保留显示；根目录列表本身仍会隐藏已配置的条目。
+
 ### Reply 与缓存处理
 
 隐藏目标可能在策略变化之前已经产生 positive dentry、inode 或 attribute cache。如果不处理这些缓存，即使路径策略已经改为隐藏，应用仍可能观察到旧的可见结果。
