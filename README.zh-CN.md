@@ -351,7 +351,7 @@ reload 流程会使用 reload token，fallback IPC 也包含认证检查，而�
 
 规则在每个 Android 用户中生效，包括工作资料：路径在每个用户自己的 `/storage/emulated/<user>` 下匹配（下文写作 `/storage/emulated/0`），应用规则会在该应用安装的每个用户中对它隐藏。规则在主用户（user 0）的应用中编辑；其他用户的 MediaProvider 会从那里读取规则，并且无需重启即可获取更改。
 
-MediaProvider 只与使用它首次见到的证书签名的 FuseHide 应用交换规则和状态。与应用首次联系时，它把应用签名证书的 SHA-256 摘要保存在自己的设备保护存储中（`/data/user_de/<user>/<media package>/files/fusehide_companion_cert`，仅 MediaProvider 可读写），之后的每次联系都要求相同的证书，因此用同一密钥签名的更新照常工作。名称与本应用相同但用其他密钥签名的包会被当作未安装：MediaProvider 不从它读取规则，保留最后应用的规则，不向它发送状态，也不记录任何相关日志。未安装应用时不会写入任何证书。Android 对同一包名在所有用户中只保留一个签名证书；每个用户的 MediaProvider 在各自首次联系时记录证书，先在自己的用户中查找应用，再在任意用户中查找（工作资料为 user 0）。卸载模块会删除该记录。若要在模块保持安装时接受用其他密钥签名的应用（更换签名密钥，或在模块已与另一方构建一起运行后在上游与 fork 构建之间切换），以 root 运行：
+MediaProvider 只与使用它首次见到的证书签名的 FuseHide 应用交换规则和状态。与应用首次联系时，它把应用签名证书的 SHA-256 摘要保存在自己的设备保护存储中（`/data/user_de/<user>/<media package>/files/fusehide_companion_cert`，仅 MediaProvider 可读写），之后的每次联系都要求相同的证书，因此用同一密钥签名的更新照常工作。名称与本应用相同但用其他密钥签名的包会被当作未安装：MediaProvider 不从它读取规则，保留最后应用的规则，不向它发送状态，也不会输出应用未安装时不会输出的日志。未安装应用时不会写入任何证书。Android 对同一包名在所有用户中只保留一个签名证书；每个用户的 MediaProvider 在各自首次联系时记录证书，先在自己的用户中查找应用，再在任意用户中查找（工作资料为 user 0）。卸载模块会删除该记录。若要在模块保持安装时接受用其他密钥签名的应用（更换签名密钥，或在模块已与另一方构建一起运行后在上游与 fork 构建之间切换），以 root 运行：
 
 ```sh
 rm -f /data/user_de/*/com.android.providers.media.module/files/fusehide_companion_cert /data/user_de/*/com.google.android.providers.media.module/files/fusehide_companion_cert
