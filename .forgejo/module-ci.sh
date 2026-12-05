@@ -53,6 +53,20 @@ jget() { python3 -I -c 'import json,sys;d=json.load(sys.stdin)
 for k in sys.argv[1].split("."): d=d[int(k)] if k.isdigit() else d[k]
 print(d)' "$1"; }
 pack_paths() { (cd "$WORK" && zip -qr9 -X "$OUT/module.zip" "$@" -x '*/.gitkeep'); }
+# Tasks of real uid $1 that still run, one /proc/<pid>/task/<tid> per line. Per task, from its status
+# file (a /proc dir of a non-dumpable process reads as root's): zombies are skipped, as a killed
+# orphan stays a zombie of that uid when the container's PID 1 does not reap it.
+live_tasks_of() {
+    local s k v uid state
+    for s in /proc/[0-9]*/task/[0-9]*/status; do
+        uid="" state=""
+        while read -r k v _; do
+            case "$k" in Uid:) uid="$v" ;; State:) state="$v" ;; esac
+        done 2>/dev/null < "$s" || continue
+        [ "$uid" = "$1" ] && [ "$state" != Z ] && printf '%s\n' "${s%/status}"
+    done
+    return 0
+}
 load_conf() {
     UPSTREAM_URL="" UPSTREAM_BRANCH="" ZIP_PREFIX="${REPOSITORY#*/}" VERSION_CODE_FLOOR=0 VERSION_CODE_OFFSET=0
     UPDATE_JSON_PATH=".forgejo/update.json" SYNC_ROOT_PROP="" CHANGELOG_PATH=""
@@ -118,8 +132,17 @@ if [ "$MODE" = build ]; then
         exec env ${drop[@]+"${drop[@]}"} setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups \
             bash "$WORK/.forgejo/module-ci.sh" build-user "$WORK"
     ) || build_rc=$?
-    # nothing the build user started outlives the build, whether it failed or not
-    setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups kill -9 -1 2>/dev/null || true
+    # nothing the build user started outlives the build, whether it failed or not. The kill can
+    # fail (setpriv cannot start under a process limit) and returns before its targets are gone:
+    # repeat it until no task of the build user runs, and stop here if one still does.
+    kill_tries=0
+    while :; do
+        setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups kill -9 -1 2>/dev/null || true
+        [ -n "$(live_tasks_of "$BUILD_UID")" ] || break
+        kill_tries=$((kill_tries + 1))
+        [ "$kill_tries" -lt 25 ] || die "processes of uid $BUILD_UID survived the kill: $(live_tasks_of "$BUILD_UID" | head -n5 | tr '\n' ' ')"
+        sleep 0.2
+    done
     [ "$build_rc" = 0 ] || die "build failed"
     # OUT belonged to the build user until the kill above: a link left in it (symbolic, or a hard
     # link: a second name of a file elsewhere) would turn the read and the write below into root's

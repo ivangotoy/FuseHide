@@ -180,5 +180,67 @@ check "uninstall: other prefs kept" [ "$(find "$U/data" -name other.xml | wc -l)
 check "uninstall: pinned app certificate removed for every user and media package" [ -z "$(find "$U/data" -name "fusehide_companion_cert*")" ]
 check "uninstall: other files kept" [ "$(find "$U/data" -name other.bin | wc -l)" = 4 ]
 
+# build step (module-ci.sh build, run as root in the job container). Python shims come first in
+# PATH: setpriv records its argv and the SIGN_* names of the environment it hands on, runs the
+# build-user command without changing the uid and never runs a kill; chown only records. The
+# script copy's BUILD_UID is a uid with no process, or this test's own uid where a surviving
+# build-user task is wanted; nothing is ever killed.
+B="$SCRATCH/buildmode"; SHIMS="$B/shims"; mkdir -p "$SHIMS" "$B/home"
+printf '%s\n' '#!/usr/bin/env python3' 'import os, sys' \
+    'log = os.path.join(os.path.dirname(os.path.abspath(__file__)), "calls.log")' \
+    'args = sys.argv[1:]' 'n = 0' \
+    'while n < len(args) and args[n].startswith("--"):' '    n += 1' \
+    'cmd = args[n:]' \
+    'with open(log, "a") as f:' \
+    '    f.write("setpriv %s | sign_env=%s\n" % (" ".join(args), ",".join(sorted(k for k in os.environ if k.startswith("SIGN_")))))' \
+    'if not cmd or cmd[0] == "kill":' '    sys.exit(0 if cmd else 2)' \
+    'os.execvp(cmd[0], cmd)' > "$SHIMS/setpriv"
+printf '%s\n' '#!/usr/bin/env python3' 'import os, sys' \
+    'with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "calls.log"), "a") as f:' \
+    '    f.write("chown %s\n" % " ".join(sys.argv[1:]))' > "$SHIMS/chown"
+chmod +x "$SHIMS/setpriv" "$SHIMS/chown"
+BM_PATH="$SHIMS:/usr/local/bin:/usr/bin:/bin"
+NOUID=3999999
+bm_work() {
+    BW="$B/$1"; rm -rf "$BW"; mkdir -p "$BW/.forgejo"
+    sed "s/^BUILD_UID=1000\$/BUILD_UID=$2/" "$CI" > "$BW/.forgejo/module-ci.sh"
+    [ "$(grep -c "^BUILD_UID=$2\$" "$BW/.forgejo/module-ci.sh")" = 1 ] || return 1
+    printf '%s\n' 'UPSTREAM_URL=""' 'build() {' '    tr "\0" "\n" < "/proc/$$/environ" > "$OUT/bu-env"' \
+        '    printf "zip\n" > "$OUT/module.zip"' '}' > "$BW/.forgejo/module-ci.conf"
+    git -C "$BW" init -q && git -C "$BW" add -A &&
+        git -C "$BW" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm fixture
+}
+run_bm() {
+    : > "$SHIMS/calls.log"
+    [ "$(env -i PATH="$BM_PATH" bash -c 'command -v setpriv')" = "$SHIMS/setpriv" ] || return 99
+    (cd "$B" && env -i PATH="$BM_PATH" HOME="$B/home" SERVER_URL=https://forge.example.invalid \
+        REPOSITORY=owner/FuseHide BASE_SHA="$(git -C "$BW" rev-parse HEAD)" RUN_NUMBER=7 \
+        bash "$BW/.forgejo/module-ci.sh" build "$BW") > "$BW.out" 2>&1
+}
+
+check "kill check: live_tasks_of found in module-ci.sh" grep -q '^live_tasks_of() {$' "$CI"
+fn live_tasks_of > "$B/tasks.sh"
+lt() { bash -c '. "$1"; live_tasks_of "$2"' _ "$B/tasks.sh" "$1"; }
+check "kill check: a running task of this uid is listed" [ -n "$(lt "$(id -u)")" ]
+check "kill check: a uid without processes lists nothing" [ -z "$(lt "$NOUID")" ]
+(sh -c 'exit 0' & echo $! > "$B/zpid"; exec sleep 3) & zparent=$!
+sleep 0.5
+zpid="$(cat "$B/zpid")"
+if grep -q '^State:[[:space:]]*Z' "/proc/$zpid/status" 2>/dev/null; then
+    check "kill check: a zombie of this uid is not listed" sh -c '! printf "%s\n" "$1" | grep -qx "/proc/$2/task/$2"' _ "$(lt "$(id -u)")" "$zpid"
+    check "kill check: its live parent is" sh -c 'printf "%s\n" "$1" | grep -qx "/proc/$2/task/$2"' _ "$(lt "$(id -u)")" "$zparent"
+else
+    skip "kill check: no zombie to look at"
+fi
+kill "$zparent" 2>/dev/null; wait "$zparent" 2>/dev/null
+
+bm_work alive "$(id -u)" && run_bm; rc=$?
+check "build step: a build-user task that survives the kill stops the build" sh -c '[ "$1" != 0 ] && [ "$1" != 99 ]' _ "$rc"
+check "build step: the survivor is named" grep -q 'survived the kill' "$BW.out"
+check "build step: the kill was repeated, never run" [ "$(grep -c ' kill -9 -1 ' "$SHIMS/calls.log")" -gt 1 ]
+bm_work gone "$NOUID" && run_bm; rc=$?
+check "build step: no build-user task left: build done" [ "$rc" = 0 ]
+check "build step: module zip left in .ci-out" [ -f "$BW/.ci-out/module.zip" ]
+
 echo "passed $PASS failed $FAIL skipped $SKIP"
 [ "$FAIL" = 0 ]
