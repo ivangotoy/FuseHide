@@ -14,6 +14,7 @@
 
 #include "fusehide/core/state.hpp"
 #include "fusehide/core/invalidation_plan.hpp"
+#include "fusehide/core/serial_worker.hpp"
 #include "fusehide/policy/path_policy.hpp"
 
 namespace fusehide {
@@ -389,8 +390,12 @@ void HideTargetsMovedByRename(std::string_view fromPath, std::string_view toPath
     ClearRootSnapshotCache();
     ClearHiddenPathClassificationCache();
     // Inode marks belong to the rule they were made under (CompiledHideRulesSemanticallyEqual):
-    // re-plan tracked targets under the new rule, as a config publication does. Only queues work.
-    InvalidateTrackedHideTargetsForCurrentConfig(previousRule);
+    // re-plan tracked targets under the new rule, as a config publication does. The re-plan can
+    // wait on a full invalidation queue, and this runs on the FUSE thread before the rename's
+    // reply, so it runs on its own worker; the rule above is already published.
+    static auto* replanWorker = new SerialWorker();
+    replanWorker->Post(
+        [previousRule] { InvalidateTrackedHideTargetsForCurrentConfig(previousRule); });
     DebugLogPrint(4, "Config", "rename moved hidden targets from=%s to=%s",
                   DebugPreview(*fromRelative).c_str(), DebugPreview(*toRelative).c_str());
 }
