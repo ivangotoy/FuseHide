@@ -28,7 +28,7 @@ import java.io.File
  * read here holds for user 0's install that a profile's MediaProvider reads rules from as well as
  * for the own user's. The pin lives in MediaProvider's device-protected files directory, which the
  * app cannot write. A refused app is treated as an absent one: nothing is read from it or sent to
- * it, and nothing is logged.
+ * it. This check logs nothing; callers log only what they log for an absent app.
  */
 object CompanionTrust {
     const val PIN_FILE_NAME: String = "fusehide_companion_cert"
