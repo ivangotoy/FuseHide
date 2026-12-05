@@ -261,7 +261,9 @@ kill "$zparent" 2>/dev/null; wait "$zparent" 2>/dev/null
 bm_work alive "$(id -u)" && run_bm; rc=$?
 check "build step: a build-user task that survives the kill stops the build" sh -c '[ "$1" != 0 ] && [ "$1" != 99 ]' _ "$rc"
 check "build step: the survivor is named" grep -q 'survived the kill' "$BW.out"
-check "build step: the kill was repeated, never run" [ "$(grep -c ' kill -9 -1 ' "$SHIMS/calls.log")" -gt 1 ]
+check "build step: the kill was repeated, never run" [ "$(grep -c ' kill -9 -- -1 ' "$SHIMS/calls.log")" -gt 1 ]
+check "build step: the kill ends its options before -1 (procps kill reads a bare -1 as an option)" \
+    sh -c 'n="$(grep -c "^setpriv .* kill " "$1")"; [ "$n" -gt 0 ] && [ "$(grep -c "^setpriv .* --clear-groups kill -9 -- -1 | " "$1")" = "$n" ]' _ "$SHIMS/calls.log"
 bm_work gone "$NOUID" && run_bm; rc=$?
 check "build step: no build-user task left: build done" [ "$rc" = 0 ]
 check "build step: module zip left in .ci-out" [ -f "$BW/.ci-out/module.zip" ]
@@ -272,7 +274,7 @@ check "signing: setpriv hands no SIGN_* variable on" \
 check "signing: no secret in any argv or in the build log" \
     sh -c '! grep -qF -e "$2" -e "$3" "$1" && ! grep -qF -e "$2" -e "$3" "$4"' _ "$SHIMS/calls.log" "$PW" "$FIXB64" "$BW.out"
 check "signing: the signer runs after the last kill" \
-    sh -c '[ "$1" -gt 0 ] && [ "$2" -gt 0 ] && [ "$1" -gt "$2" ]' _ "$(first_at '^java ')" "$(last_at ' kill -9 -1 ')"
+    sh -c '[ "$1" -gt 0 ] && [ "$2" -gt 0 ] && [ "$1" -gt "$2" ]' _ "$(first_at '^java ')" "$(last_at ' kill -9 -- -1 ')"
 check "signing: passwords reach the signer only as its environment" \
     grep -q -- '--ks-pass env:SIGN_STORE_PASSWORD --key-pass env:SIGN_KEY_PASSWORD .* | sign_env=SIGN_KEY_PASSWORD,SIGN_STORE_PASSWORD | ' "$SHIMS/calls.log"
 check "signing: v2 only" \

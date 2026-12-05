@@ -145,13 +145,14 @@ if [ "$MODE" = build ]; then
     ) || build_rc=$?
     # nothing the build user started outlives the build, whether it failed or not. The kill can
     # fail (setpriv cannot start under a process limit) and returns before its targets are gone:
-    # repeat it until no task of the build user runs, and stop here if one still does.
+    # repeat it until no task of the build user runs, and stop here if one still does. `--` ends
+    # kill's options: procps kill reads a bare -1 after the signal as an option and kills nothing.
     kill_tries=0
     while :; do
-        setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups kill -9 -1 2>/dev/null || true
+        kill_err="$(setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups kill -9 -- -1 2>&1)" || true
         [ -n "$(live_tasks_of "$BUILD_UID")" ] || break
         kill_tries=$((kill_tries + 1))
-        [ "$kill_tries" -lt 25 ] || die "processes of uid $BUILD_UID survived the kill: $(live_tasks_of "$BUILD_UID" | head -n5 | tr '\n' ' ')"
+        [ "$kill_tries" -lt 25 ] || die "processes of uid $BUILD_UID survived the kill: $(live_tasks_of "$BUILD_UID" | head -n5 | tr '\n' ' ')${kill_err:+(kill: ${kill_err:0:200})}"
         sleep 0.2
     done
     [ "$build_rc" = 0 ] || die "build failed"
