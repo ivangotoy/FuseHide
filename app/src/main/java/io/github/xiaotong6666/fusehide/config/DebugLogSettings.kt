@@ -112,6 +112,8 @@ object DebugLogSettings {
                 if (intent?.action != ACTION_REFRESH_DEBUG_LOGGING && intent?.action != Intent.ACTION_USER_UNLOCKED) {
                     return
                 }
+                // a refresh hint from an app MediaProvider does not trust is ignored, as from an absent app
+                if (intent.action == ACTION_REFRESH_DEBUG_LOGGING && !CompanionTrust.isTrusted(app)) return
                 val result = goAsync()
                 Thread({
                     try {
