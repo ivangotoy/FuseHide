@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "check.hpp"
+#include "fusehide/core/renamed_hidden_targets.hpp"
 #include "fusehide/core/state.hpp"
 #include "fusehide/policy/path_policy.hpp"
 
@@ -62,4 +63,70 @@ TEST(a_repeated_rename_adds_each_target_once) {
     const auto once = config.hiddenRelativePaths.size();
     CHECK(!AddRenamedHiddenTargets(&config, "Projects", "P2"));
     CHECK_EQ(config.hiddenRelativePaths.size(), once);
+}
+
+TEST(a_rename_that_moves_no_target_leaves_every_rule_untouched) {
+    HideConfig config = Config();
+    const auto names = config.hiddenRootEntryNames;
+    const auto paths = config.hiddenRelativePaths;
+    const auto rulePaths = config.packageRules[0].hiddenRelativePaths;
+    CHECK(!AddRenamedHiddenTargets(&config, "Other/kept2", "Elsewhere"));
+    CHECK(config.hiddenRootEntryNames == names);
+    CHECK(config.hiddenRelativePaths == paths);
+    CHECK(config.packageRules[0].hiddenRelativePaths == rulePaths);
+}
+
+namespace {
+// What the compiled config held before RenamedHiddenTargets: every recorded move replayed in order.
+HideConfig Replay(const HideConfig& applied,
+                  const std::vector<std::pair<std::string, std::string>>& moves) {
+    HideConfig moved = applied;
+    for (const auto& [from, to] : moves) {
+        AddRenamedHiddenTargets(&moved, from, to);
+    }
+    return moved;
+}
+
+bool SameTargets(const HideConfig& a, const HideConfig& b) {
+    if (a.hiddenRootEntryNames != b.hiddenRootEntryNames ||
+        a.hiddenRelativePaths != b.hiddenRelativePaths ||
+        a.packageRules.size() != b.packageRules.size())
+        return false;
+    for (size_t i = 0; i < a.packageRules.size(); ++i) {
+        if (a.packageRules[i].hiddenRootEntryNames != b.packageRules[i].hiddenRootEntryNames ||
+            a.packageRules[i].hiddenRelativePaths != b.packageRules[i].hiddenRelativePaths)
+            return false;
+    }
+    return true;
+}
+}  // namespace
+
+TEST(moves_applied_one_at_a_time_equal_a_replay_of_every_move) {
+    auto applied = std::make_shared<const HideConfig>(Config());
+    RenamedHiddenTargets renamed;
+    std::vector<std::pair<std::string, std::string>> recorded;
+    const std::vector<std::pair<std::string, std::string>> renames = {
+        {"Projects", "P2"},           {"P2/notes", "N3"},        {"Elsewhere", "Nowhere"},
+        {"Stash", "Download/Stash2"}, {"Projects", "P2"},        {"N3/secret", "N3/secret.1"},
+        {"N3/secret", "N3/secret.2"}, {"Download", "Downloads"}, {"/n3//PLAN", "Plan.old"},
+    };
+    for (const auto& [from, to] : renames) {
+        HideConfig probe = Replay(*applied, recorded);
+        const bool moves = AddRenamedHiddenTargets(&probe, from, to);
+        CHECK_EQ(renamed.Add(applied, from, to), moves);
+        if (moves)
+            recorded.emplace_back(from, to);
+        CHECK(SameTargets(renamed.Apply(applied), Replay(*applied, recorded)));
+    }
+    CHECK(recorded.size() >= 6);
+
+    // A newly applied config gets every recorded move replayed, and later moves build on it.
+    HideConfig next = Config();
+    next.hiddenRelativePaths.push_back("Projects/drafts");
+    applied = std::make_shared<const HideConfig>(next);
+    CHECK(SameTargets(renamed.Apply(applied), Replay(*applied, recorded)));
+    CHECK(Has(renamed.Apply(applied).hiddenRelativePaths, "P2/drafts"));
+    CHECK(renamed.Add(applied, "P2/drafts", "D4"));
+    recorded.emplace_back("P2/drafts", "D4");
+    CHECK(SameTargets(renamed.Apply(applied), Replay(*applied, recorded)));
 }

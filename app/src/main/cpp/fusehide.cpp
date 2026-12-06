@@ -14,6 +14,7 @@
 
 #include "fusehide/core/state.hpp"
 #include "fusehide/core/invalidation_plan.hpp"
+#include "fusehide/core/renamed_hidden_targets.hpp"
 #include "fusehide/core/serial_worker.hpp"
 #include "fusehide/policy/path_policy.hpp"
 
@@ -42,9 +43,10 @@ std::shared_ptr<const HideConfig> gHideConfig = std::make_shared<HideConfig>(Def
 std::shared_ptr<const CompiledHideConfig> gCompiledHideConfig;
 // Renames that moved hidden targets in this process (relative paths, in order). The compiled config
 // is the applied config plus these moves; the applied config itself (what the app reads back)
-// stays as the app wrote it. Guards the publication of gHideConfig and gCompiledHideConfig too.
+// stays as the app wrote it. The mutex guards the publication of gHideConfig and
+// gCompiledHideConfig too.
 static std::mutex gRenamedHiddenTargetsMutex;
-static std::vector<std::pair<std::string, std::string>> gRenamedHiddenTargets;
+static RenamedHiddenTargets gRenamedHiddenTargets;
 
 namespace {
 
@@ -223,16 +225,6 @@ CompiledHideConfig BuildCompiledHideConfig(const HideConfig& config) {
     return compiledConfig;
 }
 
-// The applied config plus the hidden targets renames have moved. Callers hold
-// gRenamedHiddenTargetsMutex.
-HideConfig WithRenamedHiddenTargets(const HideConfig& config) {
-    HideConfig moved = config;
-    for (const auto& [fromRelative, toRelative] : gRenamedHiddenTargets) {
-        AddRenamedHiddenTargets(&moved, fromRelative, toRelative);
-    }
-    return moved;
-}
-
 std::shared_ptr<const CompiledHideConfig> MakeDefaultCompiledHideConfig() {
     return std::make_shared<const CompiledHideConfig>(BuildCompiledHideConfig(DefaultHideConfig()));
 }
@@ -333,7 +325,7 @@ void ApplyHideConfig(HideConfig config) {
     {
         std::lock_guard<std::mutex> renamedLock(gRenamedHiddenTargetsMutex);
         auto compiledNext = std::make_shared<const CompiledHideConfig>(
-            BuildCompiledHideConfig(WithRenamedHiddenTargets(*next)));
+            BuildCompiledHideConfig(gRenamedHiddenTargets.Apply(next)));
         std::atomic_store_explicit(&gHideConfig, next, std::memory_order_release);
         std::atomic_store_explicit(&gCompiledHideConfig, std::move(compiledNext),
                                    std::memory_order_release);
@@ -372,14 +364,14 @@ void HideTargetsMovedByRename(std::string_view fromPath, std::string_view toPath
     std::shared_ptr<const CompiledHideRule> previousRule;
     {
         std::lock_guard<std::mutex> renamedLock(gRenamedHiddenTargetsMutex);
-        HideConfig moved = WithRenamedHiddenTargets(*CurrentHideConfig());
-        if (!AddRenamedHiddenTargets(&moved, *fromRelative, *toRelative))
+        const auto applied = CurrentHideConfig();
+        if (!gRenamedHiddenTargets.Add(applied, *fromRelative, *toRelative))
             return;
-        gRenamedHiddenTargets.emplace_back(*fromRelative, *toRelative);
         previousRule = RuleForAnyPackage();
         std::atomic_store_explicit(
             &gCompiledHideConfig,
-            std::make_shared<const CompiledHideConfig>(BuildCompiledHideConfig(moved)),
+            std::make_shared<const CompiledHideConfig>(
+                BuildCompiledHideConfig(gRenamedHiddenTargets.Apply(applied))),
             std::memory_order_release);
         gHideConfigGeneration.fetch_add(1, std::memory_order_acq_rel);
     }
