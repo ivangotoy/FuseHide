@@ -78,7 +78,7 @@ public final class MediaProviderRuntime {
 
     // The app's broadcasts reach only its own user; a MediaProvider of another user (a work
     // profile) follows user 0's provider through a content observer instead.
-    private boolean configObserverRegistered;
+    private ObserverRegistration configObserver;
     // One worker for debug-setting refreshes: at most one runs and one waits; a change while one
     // waits is covered by it.
     private final CoalescingRunner debugRefresh = new CoalescingRunner(
@@ -89,27 +89,35 @@ public final class MediaProviderRuntime {
         DebugLogSettings.applyFromProvider(appContext);
     }
 
+    // user 0's rules changed (or may have, unobserved): re-read them and the debug setting
+    private void followUserZeroConfig() {
+        // a change from an app MediaProvider does not trust is ignored
+        if (!started || !CompanionTrust.isTrusted(appContext)) return;
+        configReload.requestObservedReload();
+        debugRefresh.request();
+    }
+
     private void observeOtherUserConfig() {
-        if (configObserverRegistered) return;
-        String uri = CrossUserConfig.observedChangeUri(CrossUserConfig.userIdOfUid(android.os.Process.myUid()));
-        if (uri == null) return;
-        try {
-            appContext
-                    .getContentResolver()
-                    .registerContentObserver(
-                            android.net.Uri.parse(uri), false, new android.database.ContentObserver(mainHandler) {
-                                @Override
-                                public void onChange(boolean selfChange) {
-                                    // a change from an app MediaProvider does not trust is ignored
-                                    if (!started || !CompanionTrust.isTrusted(appContext)) return;
-                                    configReload.requestObservedReload();
-                                    debugRefresh.request();
-                                }
-                            });
-            configObserverRegistered = true;
-        } catch (Throwable th) {
-            LOGGER.w("observe user 0 config " + uri, th);
+        if (configObserver == null) {
+            String uri = CrossUserConfig.observedChangeUri(CrossUserConfig.userIdOfUid(android.os.Process.myUid()));
+            if (uri == null) return;
+            configObserver = new ObserverRegistration(
+                    () -> appContext
+                            .getContentResolver()
+                            .registerContentObserver(
+                                    android.net.Uri.parse(uri),
+                                    false,
+                                    new android.database.ContentObserver(mainHandler) {
+                                        @Override
+                                        public void onChange(boolean selfChange) {
+                                            followUserZeroConfig();
+                                        }
+                                    }),
+                    mainHandler::postDelayed,
+                    this::followUserZeroConfig,
+                    th -> LOGGER.w("observe user 0 config " + uri, th));
         }
+        configObserver.start();
     }
 
     private void registerStatusReceiver() {
