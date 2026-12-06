@@ -14,7 +14,8 @@ import org.junit.Test;
 public class ConfigReloadQueueTest {
     private static ConfigReloadHelper helperWithRunningRequest() {
         // The worker never runs anything: the first request stays the running one.
-        ConfigReloadHelper helper = new ConfigReloadHelper(new ContextWrapper(null), new Handler(), command -> {});
+        ConfigReloadHelper helper =
+                new ConfigReloadHelper(new ContextWrapper(null), new Handler(), command -> {}, context -> true);
         helper.requestReload("running");
         return helper;
     }

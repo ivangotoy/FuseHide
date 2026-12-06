@@ -90,6 +90,8 @@ public final class StatusBroadcastReceiver extends BroadcastReceiver {
 
     private void handleGetStatus(Intent intent) {
         try {
+            // A refused or absent app causes no log line: trust first.
+            if (!CompanionTrust.isTrusted(owner)) return;
             LOGGER.d("recv " + intent);
             PendingIntent pendingIntent = getPendingIntentExtra(intent);
             if (pendingIntent == null) {
@@ -100,7 +102,6 @@ public final class StatusBroadcastReceiver extends BroadcastReceiver {
                 LOGGER.e("invalid pkg " + pendingIntent.getCreatorPackage());
                 return;
             }
-            if (!CompanionTrust.isTrusted(owner)) return;
 
             String token = intent.getStringExtra(EXTRA_STATUS_QUERY_TOKEN);
             if (token == null || token.isEmpty() || !statusProbeInFlight.compareAndSet(false, true)) return;

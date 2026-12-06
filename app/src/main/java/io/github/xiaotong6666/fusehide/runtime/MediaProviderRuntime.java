@@ -100,7 +100,8 @@ public final class MediaProviderRuntime {
                             android.net.Uri.parse(uri), false, new android.database.ContentObserver(mainHandler) {
                                 @Override
                                 public void onChange(boolean selfChange) {
-                                    if (!started) return;
+                                    // a change from an app MediaProvider does not trust is ignored
+                                    if (!started || !CompanionTrust.isTrusted(appContext)) return;
                                     configReload.requestObservedReload();
                                     debugRefresh.request();
                                 }

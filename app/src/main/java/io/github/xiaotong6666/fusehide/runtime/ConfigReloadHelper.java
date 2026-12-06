@@ -29,6 +29,7 @@ import io.github.xiaotong6666.fusehide.util.Logger;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
 final class ConfigReloadHelper {
     private static final Logger LOGGER = new Logger("Config");
@@ -42,6 +43,8 @@ final class ConfigReloadHelper {
     // Lifecycle/queue state belongs to the main looper. Only the generation is
     // read by the worker; all native configuration writes run on that worker.
     private final Executor worker;
+    // Whether MediaProvider trusts the installed app (CompanionTrust); main looper.
+    private final Predicate<Context> trusted;
     private volatile long generation;
     private Request active;
     private Request pending;
@@ -71,9 +74,14 @@ final class ConfigReloadHelper {
     }
 
     ConfigReloadHelper(Context context, Handler mainHandler, Executor worker) {
+        this(context, mainHandler, worker, CompanionTrust::isTrusted);
+    }
+
+    ConfigReloadHelper(Context context, Handler mainHandler, Executor worker, Predicate<Context> trusted) {
         this.appContext = context;
         this.mainHandler = mainHandler;
         this.worker = worker;
+        this.trusted = trusted;
     }
 
     /** Source of the request waiting behind the running one, or null (main looper). */
@@ -328,6 +336,9 @@ final class ConfigReloadHelper {
 
     void requestReload(String token) {
         if (token == null || token.isEmpty()) return;
+        // A request from an app MediaProvider does not trust is ignored as if the app were absent:
+        // it queues nothing, so it cannot cut short a running load or cause a result log line.
+        if (!trusted.test(appContext)) return;
         if ((active != null && token.equals(active.token) && pending == null)
                 || (pending != null && token.equals(pending.token))) return;
         mainHandler.removeCallbacks(configRetryRunnable);
@@ -357,6 +368,8 @@ final class ConfigReloadHelper {
      * re-read them; an unchanged reload token applies nothing.
      */
     void requestObservedReload() {
+        // the observed provider belongs to whatever app holds the authority: trusted ones only
+        if (!trusted.test(appContext)) return;
         mainHandler.removeCallbacks(configRetryRunnable);
         enqueue(new Request(++generation, "observer", null));
     }
