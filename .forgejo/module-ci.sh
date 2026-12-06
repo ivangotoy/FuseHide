@@ -157,17 +157,21 @@ if [ "$MODE" = build ]; then
     done
     [ "$build_rc" = 0 ] || die "build failed"
     # OUT belonged to the build user until the kill above: a link left in it (symbolic, or a hard
-    # link: a second name of a file elsewhere) would turn the read and the write below into root's
-    # read or write of any file. Only a real directory and, for each name, nothing or a regular
-    # file with a single link are used.
+    # link: a second name of a file elsewhere) would turn the read and the write below, or the
+    # release step's reads, into root's read or write of any file. Only a real directory and, for
+    # each name, nothing or a regular file with a single link are used.
     [ -d "$OUT" ] && [ ! -L "$OUT" ] || die "$OUT is not a directory"
-    for f in module.zip upstream-desc desc; do
+    for f in module.zip upstream-desc desc src merge.bundle; do
         [ ! -L "$OUT/$f" ] && { [ ! -e "$OUT/$f" ] || { [ -f "$OUT/$f" ] && [ "$(stat -c %h -- "$OUT/$f")" = 1 ]; }; } \
             || die "$OUT/$f is not a regular file with a single link"
     done
     [ -f "$OUT/module.zip" ] || die "build left no $OUT/module.zip"
     [ -f "$OUT/upstream-desc" ] && DESC="$(head -n1 "$OUT/upstream-desc")"
     printf '%s\n' "$DESC" > "$OUT/desc"
+    # the source record the release step publishes and pushes from is root's, not what the build
+    # user left in OUT: the merge bundle's tip must be this commit, so its author and message are
+    # the ones made here
+    printf '%s\n%s\n' "$SRC_SHA" "$UP_SHA" > "$OUT/src"
     # Signing, the last change to the zip bytes. The zip leaves OUT first, so a failure from here on
     # leaves nothing to publish. The signer is the pinned apksigner.jar, copied into a root-only
     # directory and run there by the image's JDK: the SDK mount is writable by the build user, so

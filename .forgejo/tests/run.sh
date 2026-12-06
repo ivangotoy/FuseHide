@@ -225,7 +225,7 @@ bm_work() {
     [ "$(grep -c "^BUILD_UID=$2\$" "$BW/.forgejo/module-ci.sh")" = 1 ] || return 1
     printf '%s\n' 'UPSTREAM_URL=""' "SIGN_CERT_SHA256='${T_PIN-$FIXCERT}'" "APKSIGNER_JAR='$B/apksigner.jar'" \
         "APKSIGNER_JAR_SHA256='${T_JARSHA-$JARSHA}'" 'build() {' '    tr "\0" "\n" < "/proc/$$/environ" > "$OUT/bu-env"' \
-        '    printf "zip\n" > "$OUT/module.zip"' '}' > "$BW/.forgejo/module-ci.conf"
+        '    printf "zip\n" > "$OUT/module.zip"' "    ${T_BUILD:-:}" '}' > "$BW/.forgejo/module-ci.conf"
     git -C "$BW" init -q && git -C "$BW" add -A &&
         git -C "$BW" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm fixture
 }
@@ -296,6 +296,12 @@ bm_work mismatch "$NOUID" && T_CERT="$OTHERCERT" run_bm; rc=$?
 check "signer certificate mismatch: build stopped" \
     sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "is not SIGN_CERT_SHA256" "$2"' _ "$rc" "$BW.out"
 check "signer certificate mismatch: nothing to publish" [ ! -e "$BW/.ci-out/module.zip" ]
+T_BUILD='printf "%040d\n\n" 0 > "$OUT/src"' bm_work forgedsrc "$NOUID" && run_bm; rc=$?
+check "build-user record: a rewritten source record is replaced by root's after the kill" \
+    sh -c '[ "$1" = 0 ] && [ "$(head -n1 "$2")" = "$(git -C "$3" rev-parse HEAD)" ]' _ "$rc" "$BW/.ci-out/src" "$BW"
+T_BUILD='ln -sf /dev/null "$OUT/merge.bundle"' bm_work linkbundle "$NOUID" && run_bm; rc=$?
+check "build-user record: a link left as merge.bundle stops the build before signing" \
+    sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "merge.bundle is not a regular file" "$2" && [ "$3" = 0 ]' _ "$rc" "$BW.out" "$(first_at '^java ')"
 T_JARSHA="$OTHERCERT" bm_work jarpin "$NOUID" && run_bm; rc=$?
 check "signer jar not the pinned one: build stopped, signer never ran, no zip" \
     sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && [ "$2" = 0 ] && [ ! -e "$3" ]' _ "$rc" "$(first_at '^java ')" "$BW/.ci-out/module.zip"
