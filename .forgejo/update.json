@@ -1,6 +1,6 @@
 {
-  "version": "1.360-ci8",
-  "versionCode": 360,
-  "zipUrl": "https://git.digtvbg.com/ivangotoy/FuseHide/releases/download/v1.360-ci8/FuseHide-v1.360-ci8.zip",
-  "changelog": "https://git.digtvbg.com/ivangotoy/FuseHide/raw/commit/9ee3d9f31b10b40146189661e82155fcca2437b3/README.md"
+  "version": "1.370-ci9",
+  "versionCode": 370,
+  "zipUrl": "https://git.digtvbg.com/ivangotoy/FuseHide/releases/download/v1.370-ci9/FuseHide-v1.370-ci9.zip",
+  "changelog": "https://git.digtvbg.com/ivangotoy/FuseHide/raw/commit/8aa31f5533386f42bcf1cc81e6f8bf611105ccf9/README.md"
 }
