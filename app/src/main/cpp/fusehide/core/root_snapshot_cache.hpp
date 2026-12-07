@@ -6,14 +6,14 @@
 
 #include <dirent.h>
 
-#include <utility>
-
 namespace fusehide {
 
-// What a cached root listing was read under: the generations FuseHide bumps for rule, package-set
-// and FUSE root mutations, and the lower directory's identity and change times (a root entry
-// created, removed or renamed outside FUSE bumps no generation but changes the directory).
+// What a cached root listing was read under: the FUSE session, the generations FuseHide bumps for
+// rule, package-set and FUSE root mutations, and the lower directory's identity and change times (a
+// root entry created, removed or renamed outside FUSE bumps no generation but changes the
+// directory).
 struct RootSnapshotStamp {
+    SessionToken session;
     uint64_t configGeneration = 0;
     uint64_t packageSetGeneration = 0;
     uint64_t parentGeneration = 0;
@@ -37,16 +37,6 @@ inline bool RootSnapshotStampMatches(const RootSnapshotStamp& cached,
 // The current stamp of the root directory open as dirp (dirp may be null).
 RootSnapshotStamp SampleRootSnapshotStamp(DIR* dirp);
 
-// Reads a listing with the stamp sampled before the read: a change that lands during the read must
-// leave the stored listing stale (a later lookup misses), never stamp the old listing with the new
-// state. Returns {stamp, entries}.
-template <typename Sample, typename Read>
-auto ReadStampedListing(Sample&& sample, Read&& read) {
-    auto stamp = sample();
-    auto entries = read();
-    return std::pair{std::move(stamp), std::move(entries)};
-}
-
 // The FUSE Wrapper checks that this is a visible storage-root path. An empty
 // path disables caching; nested directories must never be cached here.
 template <typename Entries>
@@ -54,7 +44,9 @@ std::optional<Entries> LookupRootSnapshotCache(uint32_t uid, std::string_view ca
                                                const std::shared_ptr<const CompiledHideRule>& rule,
                                                DIR* dirp);
 
-// stamp: SampleRootSnapshotStamp of the directory the entries were read from.
+// stamp: SampleRootSnapshotStamp of the directory, taken before the hide rule was resolved and the
+// entries were read, so a change that lands meanwhile leaves the stored listing stale (a later
+// lookup misses) instead of stamping the old listing with the new state.
 template <typename Entries>
 void MaybeStoreRootSnapshotCache(uint32_t uid, std::string_view canonicalRootPath,
                                  const std::shared_ptr<const CompiledHideRule>& rule,

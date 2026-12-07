@@ -56,14 +56,14 @@ namespace {
 
 bool CanCacheRootSnapshotEntries(const DirectoryEntries& entries) {
     if (entries.empty()) {
-        return true;
+        return false;
     }
     const auto& first = entries.front();
     return first != nullptr && !first->d_name.empty();
 }
 
 bool CanCacheRootSnapshotEntries(const ValueDirectoryEntries& entries) {
-    return entries.empty() || !entries.front().d_name.empty();
+    return !entries.empty() && !entries.front().d_name.empty();
 }
 
 template <typename Entries>
@@ -96,6 +96,7 @@ ValueDirectoryEntries RebuildValueDirectoryEntries(const CachedValueDirectoryEnt
 
 RootSnapshotStamp SampleRootSnapshotStamp(DIR* dirp) {
     RootSnapshotStamp stamp;
+    stamp.session = CurrentSessionToken();
     stamp.configGeneration = gHideConfigGeneration.load(std::memory_order_acquire);
     stamp.packageSetGeneration = gUidPackageSetGeneration.load(std::memory_order_acquire);
     stamp.parentGeneration = gRootSnapshotParentGeneration.load(std::memory_order_acquire);
@@ -197,7 +198,8 @@ void MaybeStoreRootSnapshotCache(uint32_t uid, std::string_view path,
                                  const RootSnapshotStamp& stamp, const Entries& entries) {
     const SessionToken token = CurrentSessionToken();
     const std::string canonicalPath = std::string(path);
-    if (!token || canonicalPath.empty() || !CanCacheRootSnapshotEntries(entries)) {
+    if (!token || token != stamp.session || canonicalPath.empty() ||
+        !CanCacheRootSnapshotEntries(entries)) {
         return;
     }
 
@@ -319,6 +321,7 @@ void ClearPendingRootSnapshotMutations() {
 
 void ClearRootSnapshotCache() {
     std::lock_guard<std::mutex> lock(gRootSnapshotCacheMutex);
+    gRootSnapshotParentGeneration.fetch_add(1, std::memory_order_acq_rel);
     gRootSnapshotCache.clear();
 }
 

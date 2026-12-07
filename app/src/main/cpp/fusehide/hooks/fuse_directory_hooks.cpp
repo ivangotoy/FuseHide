@@ -130,6 +130,8 @@ Entries WrappedGetDirectoryEntriesForAbi(OriginalFn fn, void* wrapper, uint32_t 
     const std::string_view path = AbiStringView(pathArg);
     // Cache only the already-filtered visible root listing. Nested directories still rely on the
     // normal tracked-path invalidation path because their visibility is not just a root child set.
+    // Sampled before the rule is resolved and the directory read: see MaybeStoreRootSnapshotCache.
+    const RootSnapshotStamp readStamp = SampleRootSnapshotStamp(dirp);
     const std::shared_ptr<const CompiledHideRule> rule =
         IsVisibleRootPath(path) ? ResolveHideRuleForUid(uid) : nullptr;
     if (gCurrentReaddirReqUnique != 0) {
@@ -161,12 +163,11 @@ Entries WrappedGetDirectoryEntriesForAbi(OriginalFn fn, void* wrapper, uint32_t 
         }
     }
 
-    auto [readStamp, entries] =
-        ReadStampedListing([&] { return SampleRootSnapshotStamp(dirp); },
-                           [&] {
-                               const ScopedPathPolicyContext scopedPath(uid, path);
-                               return fn ? fn(wrapper, uid, pathArg, dirp) : Entries();
-                           });
+    Entries entries;
+    {
+        const ScopedPathPolicyContext scopedPath(uid, path);
+        entries = fn ? fn(wrapper, uid, pathArg, dirp) : Entries();
+    }
     const size_t rawCount = entries.size();
     entries = FilterHiddenDirectoryEntries(uid, path, std::move(entries));
     if (DebugLoggingEnabled()) {
@@ -182,7 +183,7 @@ Entries WrappedGetDirectoryEntriesForAbi(OriginalFn fn, void* wrapper, uint32_t 
     if (dirp != nullptr && fn != nullptr) {
         MaybeStoreRootSnapshotCache(uid, CanonicalRootSnapshotPath(path), rule, readStamp, entries);
     }
-    return std::move(entries);
+    return entries;
 }
 
 DirectoryEntries WrappedGetDirectoryEntriesShared(void* wrapper, uint32_t uid,

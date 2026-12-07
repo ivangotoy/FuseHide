@@ -368,7 +368,8 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
             patchedEntry.attr.st_nlink =
                 VisibleDirNlink(*entryNlinkRule, *hiddenParentDirEntryPath, e->attr.st_nlink);
     }
-    int ret = fn ? fn(req, replyEntry) : -1;
+    // The reply consumes req; snapshot diagnostic fields before handing it off.
+    const unsigned long replyUnique = req ? static_cast<unsigned long>(req->unique) : 0UL;
     const std::string replyIno = replyEntry != nullptr ? InodePath(replyEntry->ino) : "(null)";
     const double replyEntryTimeout = replyEntry != nullptr ? replyEntry->entry_timeout : 0.0;
     const double replyAttrTimeout = replyEntry != nullptr ? replyEntry->attr_timeout : 0.0;
@@ -380,12 +381,12 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
         replyEntry != nullptr ? (unsigned long)replyEntry->backing_action : 0UL;
     const unsigned long replyBackingFd =
         replyEntry != nullptr ? (unsigned long)replyEntry->backing_fd : 0UL;
+    int ret = fn ? fn(req, replyEntry) : -1;
     DebugLogPrint(3, "FUSE",
                   "fuse_reply_entry: req=%lu ino=%s timeout=%.2le attr_timeout=%.2le bpf_fd=%lu "
                   "bpf_action=%lu backing_action=%lu backing_fd=%lu ret=%d",
-                  req ? (unsigned long)req->unique : 0UL, replyIno.c_str(), replyEntryTimeout,
-                  replyAttrTimeout, replyBpfFd, replyBpfAction, replyBackingAction, replyBackingFd,
-                  ret);
+                  replyUnique, replyIno.c_str(), replyEntryTimeout, replyAttrTimeout, replyBpfFd,
+                  replyBpfAction, replyBackingAction, replyBackingFd, ret);
     return ret;
 }
 
@@ -639,6 +640,12 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
             replySize = filteredStorage.size();
         }
     }
+    // libfuse owns the request after the terminal reply. Complete tracking
+    // and snapshot the request ID before transferring ownership.
+    const uint64_t replyUnique = req ? req->unique : 0;
+    if (hasPendingContext) {
+        CompletePendingReaddirContext(req, reqUid);
+    }
     int ret = fn ? fn(req, replyBuf, replySize) : -1;
     if (DebugLoggingEnabled()) {
         if (filterPlainReaddir || filterReaddirplus || filterPostfilterReaddir ||
@@ -647,15 +654,12 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
                           "hide-diag readdir_reply req=%llu req_uid=%u filter_uid=%u ino=0x%llx "
                           "mode=%d/%d/%d input_bytes=%zu output_bytes=%zu removed=%zu "
                           "filter=%s ret=%d",
-                          req ? static_cast<unsigned long long>(req->unique) : 0ULL,
+                          static_cast<unsigned long long>(replyUnique),
                           static_cast<unsigned>(reqUid), static_cast<unsigned>(filterUid),
                           static_cast<unsigned long long>(filterIno), filterPlainReaddir ? 1 : 0,
                           filterReaddirplus ? 1 : 0, filterPostfilterReaddir ? 1 : 0, size,
                           replySize, removedCount, filterMode ? filterMode : "none", ret);
         }
-    }
-    if (hasPendingContext) {
-        CompletePendingReaddirContext(req, reqUid);
     }
     if (removedCount != 0) {
         DebugLogPrint(4, "FUSE",
@@ -667,7 +671,7 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
         DebugLogPrint(3, "FUSE", "pf_lookup_postfilter fuse_reply_buf req=%p", req);
     } else {
         DebugLogPrint(3, "FUSE", "fuse_reply_buf: req=%lu size=%zu ret=%d",
-                      req ? (unsigned long)req->unique : 0UL, replySize, ret);
+                      static_cast<unsigned long>(replyUnique), replySize, ret);
     }
     return ret;
 }
