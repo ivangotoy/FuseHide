@@ -350,6 +350,9 @@ void ServeReaddirplusUnderContinuation(fuse_req_t req, uint64_t ino, off_t off,
     if (!finished) {
         FH_LOG(ANDROID_LOG_ERROR, "FUSE", "readdirplus continuation limit req=%lu ino=%s",
                static_cast<unsigned long>(req->unique), InodePath(ino).c_str());
+        // This reply bypasses WrappedReplyErr: complete the readdir tracking here, before the
+        // reply consumes req.
+        CompletePendingReaddirContext(req, RuntimeState::ReqUid(req));
         ReplyErrorBridge::Reply(req, EOVERFLOW, "readdirplus pagination");
     }
 }

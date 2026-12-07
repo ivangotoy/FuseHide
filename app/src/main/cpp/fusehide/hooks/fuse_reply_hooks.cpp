@@ -625,6 +625,10 @@ extern "C" int WrappedReplyBuf(fuse_req_t req, const char* buf, size_t size) {
         FH_LOG(ANDROID_LOG_ERROR, "FUSE", "readdirplus invalid continuation cookie req=%lu",
                req ? static_cast<unsigned long>(req->unique) : 0UL);
         gReaddirplusContinuation->replySent = true;
+        // This reply bypasses WrappedReplyErr: complete the readdir tracking here, before the
+        // reply consumes req.
+        if (hasPendingContext)
+            CompletePendingReaddirContext(req, reqUid);
         return ReplyErrorBridge::Reply(req, EIO, "readdirplus cookie").value_or(-EIO);
     }
     if (gReaddirplusContinuation != nullptr && gReaddirplusContinuation->req == req)
