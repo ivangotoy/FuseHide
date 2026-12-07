@@ -44,6 +44,7 @@ object DebugLogSettings {
     private const val PREFS_NAME = "settings"
     private const val PREF_ENABLED = "enable_detailed_debug_logging"
     private val injectedReceiverRegistered = AtomicBoolean(false)
+    private val applyLock = Any()
 
     /** The value last handed to native code in this (injected) process. */
     @Volatile
@@ -75,26 +76,41 @@ object DebugLogSettings {
     }
 
     @JvmStatic
-    fun applyFromProvider(context: Context): Boolean {
-        val enabled = try {
-            val bundle = HideConfigStore.callProvider(context, METHOD_GET_DEBUG_LOGGING)
-            if (bundle == null || !bundle.containsKey(KEY_ENABLED)) {
-                LOGGER.w("debug log setting unavailable from provider")
-                return false
+    fun applyFromProvider(context: Context): Boolean = applyInOrder(
+        read = {
+            try {
+                val bundle = HideConfigStore.callProvider(context, METHOD_GET_DEBUG_LOGGING)
+                if (bundle == null || !bundle.containsKey(KEY_ENABLED)) {
+                    LOGGER.w("debug log setting unavailable from provider")
+                    null
+                } else {
+                    bundle.getBoolean(KEY_ENABLED)
+                }
+            } catch (t: Throwable) {
+                LOGGER.w("failed to read debug log setting", t)
+                null
             }
-            bundle.getBoolean(KEY_ENABLED)
-        } catch (t: Throwable) {
-            LOGGER.w("failed to read debug log setting", t)
-            return false
-        }
-        return try {
-            HideConfigNativeBridge.setDebugLoggingEnabled(enabled)
-            injectedProcessEnabled = enabled
-            true
-        } catch (t: Throwable) {
-            LOGGER.e("failed to update native debug logging", t)
-            false
-        }
+        },
+        apply = { enabled ->
+            try {
+                HideConfigNativeBridge.setDebugLoggingEnabled(enabled)
+                injectedProcessEnabled = enabled
+                true
+            } catch (t: Throwable) {
+                LOGGER.e("failed to update native debug logging", t)
+                false
+            }
+        },
+    )
+
+    /**
+     * Refreshes run on several threads (the first read, each refresh hint, the user 0 observer):
+     * one refresh reads and applies under the lock, so a value read before a later refresh's read
+     * is never applied after it.
+     */
+    internal fun applyInOrder(read: () -> Boolean?, apply: (Boolean) -> Boolean): Boolean = synchronized(applyLock) {
+        val enabled = read() ?: return false
+        apply(enabled)
     }
 
     /**
