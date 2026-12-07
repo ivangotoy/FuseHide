@@ -232,11 +232,12 @@ extern "C" int WrappedReplyEntry(fuse_req_t req, const struct fuse_entry_param* 
                 RuntimeState::ScheduleHiddenInodeInvalidation(gCurrentLookupParentInode);
             }
         }
+        // The reply consumes req; snapshot the request ID before handing it off.
+        const unsigned long hiddenReplyUnique = req ? static_cast<unsigned long>(req->unique) : 0UL;
         if (auto ret = ReplyErrorBridge::Reply(req, ENOENT, "fuse_reply_entry"); ret.has_value()) {
             DebugLogPrint(4, "FUSE",
                           "hide lookup entry uid=%u req=%lu ino=%s root=%d child=%d ret=%d",
-                          static_cast<unsigned>(RuntimeState::ReqUid(req)),
-                          req ? (unsigned long)req->unique : 0UL,
+                          static_cast<unsigned>(lookupUid), hiddenReplyUnique,
                           e != nullptr ? InodePath(e->ino).c_str() : "(null)",
                           gTrackRootHiddenLookup ? 1 : 0, gTrackHiddenSubtreeLookup ? 1 : 0, *ret);
             RuntimeState::ScheduleHiddenEntryInvalidation();
