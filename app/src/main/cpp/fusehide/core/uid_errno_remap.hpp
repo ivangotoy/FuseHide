@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -47,6 +48,18 @@ inline void ArmUidErrRemapTarget(UidErrRemapState& state, RemapTarget target, si
     while (state.earlierArmed.size() > keep)
         state.earlierArmed.erase(state.earlierArmed.begin());
     state.armed = std::move(target);
+}
+
+// Arms one more remap of baselineErr for target at now. A window that has already passed is not
+// extended: its arms are no longer pending, so the state starts over before the new arm.
+inline void ArmUidErrRemap(UidErrRemapState& state, int baselineErr,
+                           std::chrono::steady_clock::time_point now, RemapTarget target) {
+    if (state.expiresAt < now)
+        state = UidErrRemapState{};
+    state.baselineErr = baselineErr;
+    state.expiresAt = now + std::chrono::seconds(2);
+    state.pendingCount = std::min<uint32_t>(state.pendingCount + 1, 8);
+    ArmUidErrRemapTarget(state, std::move(target), state.pendingCount - 1);
 }
 
 // Returns the errno to report in place of err (0 = keep err) and uses up one pending remap.

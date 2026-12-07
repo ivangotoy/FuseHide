@@ -80,3 +80,33 @@ TEST(remap_keeps_every_pending_armed_name) {
     const RemapTarget other[] = {{42, "probe"}};
     CHECK_EQ(ConsumeUidErrRemap(state, now, other, 1, &erase), EPERM);
 }
+
+// An arm after the window has passed starts a new window: the passed window's arms (here one
+// without a name, which covers any target) are no longer pending and rewrite nothing in it.
+TEST(an_arm_after_the_window_passed_drops_the_passed_arms) {
+    const auto now = Clock::now();
+    UidErrRemapState state;
+    ArmUidErrRemap(state, ENOENT, now, {});
+    const auto later = now + std::chrono::seconds(10);
+    ArmUidErrRemap(state, EPERM, later, {7, "su"});
+    CHECK_EQ(state.pendingCount, 1u);
+    CHECK(state.earlierArmed.empty());
+    const RemapTarget other[] = {{42, "probe"}};
+    bool erase = false;
+    CHECK_EQ(ConsumeUidErrRemap(state, later, other, 1, &erase), 0);
+    const RemapTarget same[] = {{7, "su"}};
+    CHECK_EQ(ConsumeUidErrRemap(state, later, same, 1, &erase), EPERM);
+    CHECK(erase);
+}
+
+TEST(arms_within_the_window_add_up) {
+    const auto now = Clock::now();
+    UidErrRemapState state;
+    ArmUidErrRemap(state, EPERM, now, {7, "su"});
+    ArmUidErrRemap(state, EPERM, now + std::chrono::seconds(1), {7, "daemonsu"});
+    CHECK_EQ(state.pendingCount, 2u);
+    const RemapTarget first[] = {{7, "su"}};
+    bool erase = false;
+    CHECK_EQ(ConsumeUidErrRemap(state, now + std::chrono::seconds(1), first, 1, &erase), EPERM);
+    CHECK(!erase);
+}
