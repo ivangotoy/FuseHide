@@ -28,6 +28,13 @@ struct RenameResult {
     bool invalid = false;
 };
 
+// Whether a path not tracked yet may be added while trackedPaths paths are tracked: below cap, and
+// always for a visible storage root. A session has few user and volume roots, and an untracked
+// root that does not hold the root slot leaves the configured root entries under it unmatched.
+inline bool MayTrackNewPath(bool visibleRoot, size_t trackedPaths, size_t cap) {
+    return visibleRoot || trackedPaths < cap;
+}
+
 inline bool IsSameOrChild(std::string_view path, std::string_view prefix) {
     return !prefix.empty() && path.size() >= prefix.size() &&
            path.substr(0, prefix.size()) == prefix &&

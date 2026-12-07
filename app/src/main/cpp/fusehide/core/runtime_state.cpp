@@ -2131,7 +2131,9 @@ void RememberTrackedPathForInode(SessionToken token, uint64_t ino, std::string_v
         }
         const bool alreadyTracked = state->inodeToPath.contains(ino);
         const bool allowNew =
-            eligible && (alreadyTracked || state->inodeToPath.size() < kMaxTrackedPathEntries);
+            eligible &&
+            (alreadyTracked || inode_tracking::MayTrackNewPath(
+                                   visibleRoot, state->inodeToPath.size(), kMaxTrackedPathEntries));
         const auto forgetMarks = [&](uint64_t oldIno) {
             prunedMarks += RetireInodeStateLocked(*state, oldIno);
         };
