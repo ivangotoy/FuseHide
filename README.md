@@ -229,6 +229,8 @@ Leading/trailing slashes and repeated separators are normalized by the native po
 
 A target written in the app's editor as `/sdcard/X` or `/storage/emulated/<user>/X` is saved both as written and as `X`: every target is read relative to the storage root, so only `X` names the place meant.
 
+Targets are matched ignoring the case of ASCII letters, and the non-ASCII spellings that a casefolding filesystem reads as ASCII (such as `ſ` for `s`, `ß` for `ss` or the Kelvin sign for `k`) count as those letters. Other non-ASCII letters are compared as written: a target `Ü` hides `Ü` but not `ü`, although the storage may open both under either name.
+
 ### Which apps receive global rules
 
 `hiddenPackages` is the package allow-list for the **global** hide rule.
