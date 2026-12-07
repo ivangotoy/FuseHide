@@ -579,6 +579,9 @@ extern std::atomic<int> gReplyErrFallbackLogCount;
 extern std::atomic<int> gErrnoRemapLogCount;
 extern std::atomic<int> gSuspiciousDirectLogCount;
 extern std::atomic<uint64_t> gHideConfigGeneration;
+// Whether ApplyHideConfig published a config. gHideConfigGeneration also moves when a rename moves
+// a hidden target of the config in force, which publishes nothing.
+extern std::atomic<bool> gHideConfigPublished;
 extern std::atomic<uint64_t> gUidPackageSetGeneration;
 extern std::mutex gUidHideCacheMutex;
 extern std::unordered_map<uint32_t, UidHideRuleCacheEntry> gUidHideRuleCache;

@@ -120,7 +120,7 @@ uint32_t GetRuntimeCapabilities() {
     if ((flags & kInstallCompleted) && HasVerifiedSessionCoverage())
         flags |= kSessionsCovered;
     const auto generation = gHideConfigGeneration.load(std::memory_order_acquire);
-    if (generation > 1)
+    if (gHideConfigPublished.load(std::memory_order_acquire))
         flags |= kConfigPublished;
     if ((flags & (kSessionsCovered | kConfigPublished)) == (kSessionsCovered | kConfigPublished) &&
         HasVerifiedHideInvalidations() &&

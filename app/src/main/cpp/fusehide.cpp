@@ -36,6 +36,7 @@ std::atomic<int> gReplyErrFallbackLogCount{0};
 std::atomic<int> gErrnoRemapLogCount{0};
 std::atomic<int> gSuspiciousDirectLogCount{0};
 std::atomic<uint64_t> gHideConfigGeneration{1};
+std::atomic<bool> gHideConfigPublished{false};
 std::atomic<uint64_t> gUidPackageSetGeneration{1};
 std::mutex gUidHideCacheMutex;
 std::unordered_map<uint32_t, UidHideRuleCacheEntry> gUidHideRuleCache;
@@ -331,6 +332,7 @@ void ApplyHideConfig(HideConfig config) {
                                    std::memory_order_release);
     }
     const uint64_t generation = gHideConfigGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
+    gHideConfigPublished.store(true, std::memory_order_release);
     {
         std::lock_guard<std::mutex> lock(gUidHideCacheMutex);
         gUidHideRuleCache.clear();
