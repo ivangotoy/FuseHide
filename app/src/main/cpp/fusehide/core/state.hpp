@@ -775,8 +775,10 @@ inline bool MarkRefutedByReply(bool nodeDeletedHooked, bool marked, bool parentP
 inline bool ListingFollowsInodeMarks(bool nodeDeletedHooked, bool parentPathVerified) {
     return nodeDeletedHooked || !parentPathVerified;
 }
-// MediaProvider just named node ino under path: drop the node's hidden marks when the reply
-// refutes them (MarkRefutedByReply). Returns whether it did.
+// MediaProvider just named node ino under path: when the reply refutes the node's hidden marks
+// (MarkRefutedByReply), forget everything tracked for the node (ForgetTrackedInode: its path,
+// marks and root-slot claim; the caller then records it under the reply's path). Returns
+// whether it did.
 bool RefuteReusedHiddenMark(uint64_t ino, std::string_view path, uint64_t parentIno);
 void ForgetTrackedPathSubtree(SessionToken token, std::string_view prefix, const char* reason);
 void PutPendingReaddirContext(uint64_t unique, const struct PendingReaddirContext& context);
