@@ -1334,6 +1334,21 @@ void ScheduleHiddenEntryInvalidation(SessionToken token, bool configReload) {
     }
 }
 
+void ScheduleHideAllRootSweep(SessionToken token, std::string_view rootPath, bool configReload) {
+    std::string slotPath;
+    if (const auto state = TrackingForToken(token)) {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        slotPath = state->rootPath;
+    }
+    const auto rootIno = LookupTrackedInodeForPath(token, rootPath);
+    if (HideAllSweepFor(rootPath, slotPath, rootIno.has_value()) == HideAllRootSweep::TrackedRoot) {
+        QueueInvalidation(InvalidationKind::Parent, token, *rootIno, {}, std::string(rootPath),
+                          std::chrono::milliseconds(50), configReload);
+        return;
+    }
+    ScheduleHiddenEntryInvalidation(token, configReload);
+}
+
 void BeginHideInvalidationBatch() {
     auto& queue = Invalidations();
     std::lock_guard<std::mutex> lock(queue.mutex);
@@ -1514,7 +1529,7 @@ void RuntimeState::ScheduleSpecificEntryInvalidation(uint64_t parent, std::strin
     if (root && *root == *parentPath) {
         const auto rule = RuleForAnyPackage();
         if (rule && HideAllForStorageRoot(*rule, *root)) {
-            ::fusehide::ScheduleHiddenEntryInvalidation(token);
+            ScheduleHideAllRootSweep(token, *root);
             return;
         }
     }
@@ -1555,7 +1570,7 @@ void ScheduleHiddenInodeInvalidation(SessionToken token, uint64_t ino, bool conf
         path->find('/', root->size() + 1) == std::string::npos) {
         const auto rule = RuleForAnyPackage();
         if (rule && HideAllForStorageRoot(*rule, *root)) {
-            ScheduleHiddenEntryInvalidation(token, configReload);
+            ScheduleHideAllRootSweep(token, *root, configReload);
             return;
         }
     }
@@ -2573,6 +2588,9 @@ void NoteHiddenSubtreePathForCache(uint32_t uid, std::string_view path) {
         const auto& rule = BorrowHideRuleForUid(uid);
         coveredByRoot = rule != nullptr && RootSweepCoversUnknownChildInode(
                                                path, *root, HideAllForStorageRoot(*rule, *root));
+        // The root sweep above lists the slot's root only; another user root gets its own.
+        if (coveredByRoot)
+            ScheduleHideAllRootSweep(CurrentSessionToken(), *root);
     }
 
     if (gInPfLookup && gCurrentLookupParentInode != 0) {

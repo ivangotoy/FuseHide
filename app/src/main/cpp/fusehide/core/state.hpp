@@ -830,6 +830,10 @@ void ClearActiveFuseRequestSession();
 void ScheduleHiddenEntryInvalidation();
 void ScheduleHiddenInodeInvalidation(uint64_t ino);
 void ScheduleHiddenEntryInvalidation(SessionToken token, bool configReload = false);
+// Queues the hide-all sweep that covers the root entries of storage root rootPath
+// (HideAllSweepFor): the session's root sweep, or a Parent sweep of another tracked user root.
+void ScheduleHideAllRootSweep(SessionToken token, std::string_view rootPath,
+                              bool configReload = false);
 void ScheduleHiddenInodeInvalidation(SessionToken token, uint64_t ino, bool configReload = false);
 std::string InodePath(uint64_t ino);
 bool IsHiddenLookupTarget(uint32_t uid, uint64_t parent, uint32_t error_in, const char* name);

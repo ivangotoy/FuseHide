@@ -98,8 +98,8 @@ void InvalidateFilteredParentChildren(uint32_t uid, std::string_view parentPath,
     const bool wildcardRoot = IsVisibleRootPath(parentPath) && rule != nullptr &&
                               HideAllForStorageRoot(*rule, parentPath);
     if (wildcardRoot) {
-        // A session root sweep covers the filtered names without queuing two tasks per entry.
-        RuntimeState::ScheduleHiddenEntryInvalidation();
+        // A root sweep covers the filtered names without queuing two tasks per entry.
+        ScheduleHideAllRootSweep(CurrentSessionToken(), parentPath);
     }
     for (const auto& entry : removedEntries) {
         if (!wildcardRoot)

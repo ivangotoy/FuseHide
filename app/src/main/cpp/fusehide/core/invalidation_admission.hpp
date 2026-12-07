@@ -101,6 +101,17 @@ constexpr bool RootSweepCoversUnknownChildInode(std::string_view path, std::stri
            path.find('/', rootPath.size() + 1) == std::string_view::npos;
 }
 
+// Which hide-all sweep covers the root entries of storage root rootPath. The session's root sweep
+// lists only the root that holds the root slot (slotPath); another user root, which user 0 and its
+// clone reach through one session, is swept by a Parent task for its own tracked node. With that
+// node unknown the root sweep stays, as before the slot is claimed.
+enum class HideAllRootSweep { Slot, TrackedRoot };
+constexpr HideAllRootSweep HideAllSweepFor(std::string_view rootPath, std::string_view slotPath,
+                                           bool rootNodeTracked) {
+    return rootNodeTracked && rootPath != slotPath ? HideAllRootSweep::TrackedRoot
+                                                   : HideAllRootSweep::Slot;
+}
+
 // Some Android MediaProvider builds create auxiliary FUSE sessions which
 // never expose a visible storage root or any inode/path. There can be no
 // cached target belonging to that session. Actual mounted storage roots are
