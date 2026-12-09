@@ -269,6 +269,8 @@ check "build step: no build-user task left: build done" [ "$rc" = 0 ]
 check "build step: module zip left in .ci-out" [ -f "$BW/.ci-out/module.zip" ]
 check "signing: the build user's environment holds no SIGN_* variable" \
     sh -c '[ -s "$1" ] && ! grep -q "^SIGN_" "$1"' _ "$BW/.ci-out/bu-env"
+check "build user: Gradle home is a fresh one in the job workspace, not the runner's shared /ci/gradle" \
+    grep -qx "GRADLE_USER_HOME=$BW/.ci-home/gradle" "$BW/.ci-out/bu-env"
 check "signing: setpriv hands no SIGN_* variable on" \
     sh -c 'grep -q "^setpriv .* build-user " "$1" && ! grep "^setpriv " "$1" | grep -qv " | sign_env=\$"' _ "$SHIMS/calls.log"
 check "signing: no secret in any argv or in the build log" \

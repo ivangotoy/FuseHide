@@ -122,7 +122,9 @@ if [ "$MODE" = build ]; then
     # the kill, below): take the export off every other variable (not unset: the caller may export a
     # name this script uses, such as WORK, OUT or BUILD_UID), export these with the builtin, and let
     # env(1) drop by name whatever bash cannot un-export (names that are not identifiers, exported
-    # functions).
+    # functions). Gradle gets a fresh home in this job's workspace, never the runner's shared
+    # /ci/gradle: other repos' builds write there, and Gradle runs init scripts, properties, wrapper
+    # distributions and cached jars from its home without checking them.
     (   keep=" PATH JAVA_HOME JAVA_HOME_21 JAVA_HOME_26 SERVER_URL REPOSITORY BASE_SHA RUN_NUMBER GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME "
         drop=()
         for v in $(compgen -e); do
@@ -131,7 +133,7 @@ if [ "$MODE" = build ]; then
         while IFS= read -r -d '' e; do
             [[ "${e%%=*}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || drop+=(-u "${e%%=*}")
         done < "/proc/$BASHPID/environ"
-        export PATH GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME HOME="$WORK/.ci-home" LANG=C.UTF-8 GRADLE_USER_HOME=/ci/gradle \
+        export PATH GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME HOME="$WORK/.ci-home" LANG=C.UTF-8 GRADLE_USER_HOME="$WORK/.ci-home/gradle" \
             JAVA_HOME="${JAVA_HOME:-}" JAVA_HOME_21="${JAVA_HOME_21:-}" JAVA_HOME_26="${JAVA_HOME_26:-}" \
             ANDROID_HOME=/opt/android-sdk ANDROID_SDK_ROOT=/opt/android-sdk \
             SERVER_URL="$SERVER_URL" REPOSITORY="$REPOSITORY" BASE_SHA="$BASE_SHA" RUN_NUMBER="${RUN_NUMBER:-}" OUT="$OUT"
