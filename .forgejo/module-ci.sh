@@ -169,10 +169,11 @@ if [ "$MODE" = build ]; then
     printf '%s\n%s\n' "$SRC_SHA" "$UP_SHA" > "$OUT/src"
     # Signing, the last change to the zip bytes. The zip leaves OUT first, so a failure from here on
     # leaves nothing to publish. The signer is the pinned apksigner.jar, copied into a root-only
-    # directory and run there by the image's JDK: the SDK mount is writable by the build user, so
-    # neither its apksigner wrapper (java from PATH, a library path in the SDK) nor the jar in place
-    # is trusted. The key is decoded into that directory only and the passwords reach the signer only
-    # as its environment (env: forms), never argv. apksigner drops the throwaway signature.
+    # directory and run there by the image's JDK: the SDK is a runner directory shared with other
+    # jobs and written outside this job, so neither its apksigner wrapper (java from PATH, a library
+    # path in the SDK) nor the jar in place is trusted. The key is decoded into that directory only
+    # and the passwords reach the signer only as its environment (env: forms), never argv. apksigner
+    # drops the throwaway signature.
     SIGN_DIR="$(mktemp -d)"
     trap 'rm -rf "$SIGN_DIR"' EXIT
     cp -- "$OUT/module.zip" "$SIGN_DIR/built.zip"
