@@ -223,7 +223,7 @@ bm_work() {
     BW="$B/$1"; rm -rf "$BW"; mkdir -p "$BW/.forgejo"
     sed "s/^BUILD_UID=1000\$/BUILD_UID=$2/" "$CI" > "$BW/.forgejo/module-ci.sh"
     [ "$(grep -c "^BUILD_UID=$2\$" "$BW/.forgejo/module-ci.sh")" = 1 ] || return 1
-    printf '%s\n' 'UPSTREAM_URL=""' "SIGN_CERT_SHA256='${T_PIN-$FIXCERT}'" "APKSIGNER_JAR='$B/apksigner.jar'" \
+    printf '%s\n' "UPSTREAM_URL='${T_UP-}'" 'UPSTREAM_BRANCH=main' "SIGN_CERT_SHA256='${T_PIN-$FIXCERT}'" "APKSIGNER_JAR='$B/apksigner.jar'" \
         "APKSIGNER_JAR_SHA256='${T_JARSHA-$JARSHA}'" 'build() {' '    tr "\0" "\n" < "/proc/$$/environ" > "$OUT/bu-env"' \
         '    printf "zip\n" > "$OUT/module.zip"' "    ${T_BUILD:-:}" '}' > "$BW/.forgejo/module-ci.conf"
     git -C "$BW" init -q && git -C "$BW" add -A &&
@@ -302,6 +302,20 @@ check "build-user record: a rewritten source record is replaced by root's after 
 T_BUILD='ln -sf /dev/null "$OUT/merge.bundle"' bm_work linkbundle "$NOUID" && run_bm; rc=$?
 check "build-user record: a link left as merge.bundle stops the build before signing" \
     sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "merge.bundle is not a regular file" "$2" && [ "$3" = 0 ]' _ "$rc" "$BW.out" "$(first_at '^java ')"
+# upstream (a local repo here): the release builds the dispatched commit only. Upstream commits that
+# commit lacks stop the build before the build user runs; nothing is merged.
+mkup() { UP="$B/up-$1"; rm -rf "$UP"; git clone -q "$BW" "$UP" && git -C "$UP" checkout -q -B main &&
+    { [ -z "${2:-}" ] || { printf 'upstream change\n' > "$UP/upstream.txt" && git -C "$UP" add upstream.txt &&
+        git -C "$UP" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm "upstream change"; }; }; }
+T_UP="$B/up-upnew" bm_work upnew "$NOUID" && mkup upnew new && run_bm; rc=$?
+check "upstream with commits main lacks: build stopped before the build user ran" \
+    sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "upstream has new commits" "$2" && ! grep -q " build-user " "$3"' \
+    _ "$rc" "$BW.out" "$SHIMS/calls.log"
+check "upstream with commits main lacks: nothing merged, no zip" \
+    sh -c '[ ! -e "$1/upstream.txt" ] && [ -z "$(git -C "$1" rev-list --merges HEAD)" ] && [ ! -e "$1/.ci-out/module.zip" ]' _ "$BW"
+T_UP="$B/up-upold" bm_work upold "$NOUID" && mkup upold && run_bm; rc=$?
+check "upstream already in main: build done from the dispatched commit" \
+    sh -c '[ "$1" = 0 ] && [ "$(head -n1 "$2/.ci-out/src")" = "$(git -C "$2" rev-parse HEAD)" ] && [ -f "$2/.ci-out/module.zip" ]' _ "$rc" "$BW"
 T_JARSHA="$OTHERCERT" bm_work jarpin "$NOUID" && run_bm; rc=$?
 check "signer jar not the pinned one: build stopped, signer never ran, no zip" \
     sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && [ "$2" = 0 ] && [ ! -e "$3" ]' _ "$rc" "$(first_at '^java ')" "$BW/.ci-out/module.zip"
