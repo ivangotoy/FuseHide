@@ -1,0 +1,17 @@
+# Changelog (this fork)
+
+Changes of this fork's releases, newest first. The root manager shows this file when it offers an
+update. Releases before this file existed are listed with their build notes on the fork's Forgejo
+releases page.
+
+## 2026-12-10
+
+- The update dialog of the root manager shows this changelog instead of the whole README.
+
+## 2026-12-09
+
+- The module itself is unchanged since 1.370-ci9 (versionCode 370).
+- Release pipeline: a release stops when upstream `main` has commits that this fork's `main` does
+  not have yet; upstream changes are merged and reviewed in `main` first.
+- Release pipeline: the build uses a Gradle home of its own job, and the release token is kept out
+  of the environment of every program the release step starts.

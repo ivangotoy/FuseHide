@@ -626,7 +626,7 @@ https://github.com/XiaoTong6666/FuseHide/releases
 
 The release workflow publishes both APK artifacts and a standalone Zygisk module ZIP.
 
-This fork releases through `.forgejo/workflows/module-release.yml` (manual dispatch): it stops when upstream `main` has commits this fork's `main` does not have yet (upstream changes are merged and reviewed in `main` first), runs the unit tests, builds the release module zip as an unprivileged user with a throwaway key, then, as root after that user's processes are gone, signs it with the fork's signing key (APK signature scheme v2 only), checks that the signer certificate is the fork's and publishes it with version `1.<commit count>-ci<run>` on the fork's Forgejo releases page.
+This fork releases through `.forgejo/workflows/module-release.yml` (manual dispatch): it stops when upstream `main` has commits this fork's `main` does not have yet (upstream changes are merged and reviewed in `main` first), runs the unit tests, builds the release module zip as an unprivileged user with a throwaway key, then, as root after that user's processes are gone, signs it with the fork's signing key (APK signature scheme v2 only), checks that the signer certificate is the fork's and publishes it with version `1.<commit count>-ci<run>` on the fork's Forgejo releases page. The root manager's update dialog shows the fork's [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
