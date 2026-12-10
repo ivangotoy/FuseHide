@@ -20,7 +20,7 @@ releases page.
 
 ## 2026-12-09
 
-- The module itself is unchanged since 1.370-ci9 (versionCode 370).
+- These changes left the module itself as released in 1.370-ci9 (versionCode 370).
 - Release pipeline: a release stops when upstream `main` has commits that this fork's `main` does
   not have yet; upstream changes are merged and reviewed in `main` first.
 - Release pipeline: the build uses a Gradle home of its own job, and the release token is kept out
