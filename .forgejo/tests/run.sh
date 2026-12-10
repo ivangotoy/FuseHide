@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline tests for the fork's release config: bash .forgejo/tests/run.sh [repo-root]
-# Made-up values only; needs bash, python3, base64, zip/unzip; keytool for the build() cases.
+# Made-up values only; needs bash, python3, git, zip and unzip; keytool for the build cases.
 # Not part of the module zip (the zip is the APK plus template/module).
 set -u
 ROOT="$(cd "${1:-$(dirname "$0")/../..}" && pwd)" || exit 2
