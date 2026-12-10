@@ -380,5 +380,12 @@ else
     no "release token: Release step children: $(tr '\n' ' ' < "$EW/calls") $(tail -n 1 "$EW/step.err")"
 fi
 
+# .gitignore: upstream ignores /app/src/test/; the fork's tests live there, so a new test file must not be
+# ignored (a test left out of a commit still passes in the worktree). Real: the repo's .gitignore in a
+# scratch repo.
+GI="$SCRATCH/gitignore"; mkdir -p "$GI"; cp "$ROOT/.gitignore" "$GI/.gitignore"; git -C "$GI" init -q
+check "gitignore: a new test file under app/src/test/ is not ignored" \
+    sh -c 'git -C "$1" -c core.excludesFile=/dev/null check-ignore app/src/test/cpp/new_test.cpp app/src/test/java/NewTest.kt >/dev/null; [ $? = 1 ]' _ "$GI"
+
 echo "passed $PASS failed $FAIL skipped $SKIP"
 [ "$FAIL" = 0 ]

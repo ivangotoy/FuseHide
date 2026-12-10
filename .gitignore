@@ -23,3 +23,5 @@ __pycache__/
 /tests/
 /app/src/test/
 /app/src/androidTest/
+# fork: the fork tests in app/src/test/ are tracked
+!/app/src/test/
