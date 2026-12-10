@@ -8,7 +8,8 @@ releases page.
 
 - The update dialog of the root manager shows this changelog instead of the whole README.
 - README: the release zip is itself the signed FuseHide app; flashing it installs the app, also for
-  LSPosed mode, where the Zygisk module then disables itself.
+  LSPosed mode, where the Zygisk module disables itself when it finds the LSPosed scope at boot
+  (otherwise disable it in the root manager).
 - README: how to run the fork's tests.
 
 ## 2026-12-09
