@@ -1,5 +1,6 @@
 // Copyright (C) 2026 XiaoTong6666
 // SPDX-License-Identifier: Apache-2.0
+#include "fusehide/hooks/callback_coverage.hpp"
 #include "fusehide/hooks/hook_install_internal.hpp"
 #include "fusehide/runtime/native_runtime.hpp"
 
@@ -174,10 +175,10 @@ void RefreshCoreHookStatus(const ModuleInfo& module, CoreHookStatus* status) {
         return;
     }
     status->appAccessible = Process().originalIsAppAccessiblePath != nullptr;
-    status->packageCoveredByComparePath = Process().originalIsPackageOwnedPath == nullptr &&
-                                          Process().originalEqualsIgnoreCase != nullptr &&
-                                          Process().originalStrcasecmp != nullptr &&
-                                          HasResolvableSymbol(module, kContainsMountSymbols);
+    status->packageCoveredByComparePath = PackageOwnedCoveredByComparePath(
+        Process().originalIsPackageOwnedPath != nullptr,
+        Process().originalEqualsIgnoreCase != nullptr,
+        [&] { return HasResolvableSymbol(module, kContainsMountSymbols); });
     status->packageOwned =
         Process().originalIsPackageOwnedPath != nullptr || status->packageCoveredByComparePath;
     status->bpfBacking = Process().originalIsBpfBackingPath != nullptr;

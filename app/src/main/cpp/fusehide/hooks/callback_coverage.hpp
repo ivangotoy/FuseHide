@@ -63,4 +63,16 @@ constexpr bool HasArm64AuxiliaryHookCoverage(const Arm64HookCoverage& hooks) {
            hooks.notifyEntry && hooks.notifyInode && hooks.sessionDestroy;
 }
 
+// Without a hook on is_package_owned_path of its own, the package-owned path check counts as
+// covered when MediaProvider has no such function to hook and its containsMount helper exists:
+// those comparisons run through android::base::EqualsIgnoreCase, which must be hooked. strcasecmp
+// is not part of it (MediaProvider orders node children with it, and no hook replaces it).
+// containsMountResolvable is only called when the other two allow coverage (a symbol lookup).
+template <typename ContainsMountResolvable>
+constexpr bool PackageOwnedCoveredByComparePath(bool packageOwnedHooked,
+                                                bool equalsIgnoreCaseHooked,
+                                                ContainsMountResolvable&& containsMountResolvable) {
+    return !packageOwnedHooked && equalsIgnoreCaseHooked && containsMountResolvable();
+}
+
 }  // namespace fusehide
