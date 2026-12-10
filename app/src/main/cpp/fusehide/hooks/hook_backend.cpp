@@ -182,7 +182,6 @@ void RefreshCoreHookStatus(const ModuleInfo& module, CoreHookStatus* status) {
     status->packageOwned =
         Process().originalIsPackageOwnedPath != nullptr || status->packageCoveredByComparePath;
     status->bpfBacking = Process().originalIsBpfBackingPath != nullptr;
-    status->strcasecmp = Process().originalStrcasecmp != nullptr;
     status->equalsIgnoreCase = Process().originalEqualsIgnoreCase != nullptr;
 }
 
@@ -192,11 +191,9 @@ bool HasAllCoreHooks(const CoreHookStatus& status) {
 }
 
 void LogCoreHookStatus(const char* stage, const CoreHookStatus& status) {
-    FH_LOG(4, "Hook",
-           "%s core hooks app=%d package=%d package_compare=%d bpf=%d strcasecmp=%d "
-           "equals=%d",
-           stage, status.appAccessible, status.packageOwned, status.packageCoveredByComparePath,
-           status.bpfBacking, status.strcasecmp, status.equalsIgnoreCase);
+    FH_LOG(4, "Hook", "%s core hooks app=%d package=%d package_compare=%d bpf=%d equals=%d", stage,
+           status.appAccessible, status.packageOwned, status.packageCoveredByComparePath,
+           status.bpfBacking, status.equalsIgnoreCase);
 }
 
 std::optional<FileElfContext> BuildFileElfContext(const ModuleInfo& module) {

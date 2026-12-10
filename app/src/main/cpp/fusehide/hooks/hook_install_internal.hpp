@@ -11,7 +11,6 @@ struct HookInstallProcessState {
     void*& originalIsAppAccessiblePath = gOriginalIsAppAccessiblePath.rawStorage();
     void*& originalIsPackageOwnedPath = gOriginalIsPackageOwnedPath.rawStorage();
     void*& originalIsBpfBackingPath = gOriginalIsBpfBackingPath.rawStorage();
-    void*& originalStrcasecmp = gOriginalStrcasecmp.rawStorage();
     void*& originalEqualsIgnoreCase = gOriginalEqualsIgnoreCase.rawStorage();
     void*& originalPfLookup = gOriginalPfLookup.rawStorage();
     void*& originalPfForget = gOriginalPfForget.rawStorage();
@@ -59,7 +58,6 @@ struct CoreHookStatus {
     bool packageOwned = false;
     bool packageCoveredByComparePath = false;
     bool bpfBacking = false;
-    bool strcasecmp = false;
     bool equalsIgnoreCase = false;
 };
 

@@ -171,7 +171,6 @@ using IsAppAccessiblePathFn = bool (*)(void* fuse, AbiStringParam path, uint32_t
 using IsPackageOwnedPathFn = bool (*)(AbiStringParam lhs, AbiStringParam rhs);
 using IsBpfBackingPathFn = bool (*)(AbiStringParam path);
 using ShouldNotCacheFn = bool (*)(void* fuse, AbiStringParam path);
-using StrcasecmpFn = int (*)(const char* lhs, const char* rhs);
 using EqualsIgnoreCaseAbiFn = bool (*)(const char* lhsData, size_t lhsSize, const char* rhsData,
                                        size_t rhsSize);
 using FuseReplyErrFn = int (*)(fuse_req_t, int);
@@ -567,13 +566,11 @@ extern JavaVM* gJavaVm;
 extern HookOriginal<IsAppAccessiblePathFn> gOriginalIsAppAccessiblePath;
 extern HookOriginal<IsPackageOwnedPathFn> gOriginalIsPackageOwnedPath;
 extern HookOriginal<IsBpfBackingPathFn> gOriginalIsBpfBackingPath;
-extern HookOriginal<StrcasecmpFn> gOriginalStrcasecmp;
 extern HookOriginal<EqualsIgnoreCaseAbiFn> gOriginalEqualsIgnoreCase;
 
 extern std::atomic<int> gAppAccessibleLogCount;
 extern std::atomic<int> gPackageOwnedLogCount;
 extern std::atomic<int> gBpfBackingLogCount;
-extern std::atomic<int> gStrcasecmpLogCount;
 extern std::atomic<int> gEqualsIgnoreCaseLogCount;
 extern std::atomic<int> gReplyErrFallbackLogCount;
 extern std::atomic<int> gErrnoRemapLogCount;

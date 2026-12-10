@@ -67,8 +67,6 @@ inline constexpr std::string_view kShouldNotCacheSymbols[] = {
     "ShouldNotCache",
 };
 
-inline constexpr std::string_view kStrcasecmpSymbol = "strcasecmp";
-
 inline constexpr std::string_view kEqualsIgnoreCaseSymbols[] = {
     "_ZN7android4base16EqualsIgnoreCaseENSt6__ndk117basic_string_viewIcNS1_11char_traitsIcEEEES5_",
     "_ZN7android4base16EqualsIgnoreCaseENSt3__117basic_string_viewIcNS1_11char_traitsIcEEEES5_",

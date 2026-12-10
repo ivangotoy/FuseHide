@@ -72,7 +72,6 @@ extern "C" int WrappedOpen2(const char* path, int flags);
 bool WrappedIsAppAccessiblePath(void* fuse, AbiStringParam path, uint32_t uid);
 bool WrappedIsPackageOwnedPath(AbiStringParam lhs, AbiStringParam rhs);
 bool WrappedIsBpfBackingPath(AbiStringParam path);
-extern "C" int WrappedStrcasecmp(const char* lhs, const char* rhs);
 extern "C" bool WrappedEqualsIgnoreCaseAbi(const char* lhsData, size_t lhsSize, const char* rhsData,
                                            size_t rhsSize);
 

@@ -24,13 +24,11 @@ JavaVM* gJavaVm = nullptr;
 HookOriginal<IsAppAccessiblePathFn> gOriginalIsAppAccessiblePath;
 HookOriginal<IsPackageOwnedPathFn> gOriginalIsPackageOwnedPath;
 HookOriginal<IsBpfBackingPathFn> gOriginalIsBpfBackingPath;
-HookOriginal<StrcasecmpFn> gOriginalStrcasecmp;
 HookOriginal<EqualsIgnoreCaseAbiFn> gOriginalEqualsIgnoreCase;
 
 std::atomic<int> gAppAccessibleLogCount{0};
 std::atomic<int> gPackageOwnedLogCount{0};
 std::atomic<int> gBpfBackingLogCount{0};
-std::atomic<int> gStrcasecmpLogCount{0};
 std::atomic<int> gEqualsIgnoreCaseLogCount{0};
 std::atomic<int> gReplyErrFallbackLogCount{0};
 std::atomic<int> gErrnoRemapLogCount{0};

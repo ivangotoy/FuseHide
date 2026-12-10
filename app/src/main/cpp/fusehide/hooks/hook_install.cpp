@@ -63,7 +63,6 @@ static_assert(std::is_same_v<decltype(&WrappedOpen2), LibcOpen2Fn>);
 static_assert(std::is_same_v<decltype(&WrappedIsAppAccessiblePath), IsAppAccessiblePathFn>);
 static_assert(std::is_same_v<decltype(&WrappedIsPackageOwnedPath), IsPackageOwnedPathFn>);
 static_assert(std::is_same_v<decltype(&WrappedIsBpfBackingPath), IsBpfBackingPathFn>);
-static_assert(std::is_same_v<decltype(&WrappedStrcasecmp), StrcasecmpFn>);
 static_assert(std::is_same_v<decltype(&WrappedEqualsIgnoreCaseAbi), EqualsIgnoreCaseAbiFn>);
 
 // Install all hooks after LSPosed reports that libfuse_jni.so has been loaded into MediaProvider.
@@ -250,13 +249,12 @@ bool InstallFuseHooks() {
 #endif
 
     FH_LOG(4, "Hook",
-           "hook summary app=%p package_ptr=%p package_compare=%d bpf=%p strcasecmp=%p equals=%p "
-           "unicode=12.1.0",
+           "hook summary app=%p package_ptr=%p package_compare=%d bpf=%p equals=%p unicode=12.1.0",
            reinterpret_cast<void*>(Process().originalIsAppAccessiblePath),
            reinterpret_cast<void*>(Process().originalIsPackageOwnedPath),
            coreStatus.packageCoveredByComparePath,
            reinterpret_cast<void*>(Process().originalIsBpfBackingPath),
-           Process().originalStrcasecmp, Process().originalEqualsIgnoreCase);
+           Process().originalEqualsIgnoreCase);
     return true;
 }
 

@@ -126,59 +126,6 @@ bool WrappedIsBpfBackingPath(AbiStringParam pathArg) {
     return original(sanitizedArg.get());
 }
 
-// Keep libc strcasecmp behavior aligned with the original case-folding compare.
-extern "C" int WrappedStrcasecmp(const char* lhs, const char* rhs) {
-    const char* lhsSafe = lhs != nullptr ? lhs : "";
-    const char* rhsSafe = rhs != nullptr ? rhs : "";
-    const auto finishAscii = [&](int result) {
-        if (DebugLoggingEnabled()) {
-            if (ShouldDebugLogLimited(gStrcasecmpLogCount)) {
-                const size_t lhsLen = std::strlen(lhsSafe);
-                const size_t rhsLen = std::strlen(rhsSafe);
-                DebugLogPrint(3, "FUSE", "strcasecmp lhs=%s rhs=%s result=%d",
-                              DebugPreview(std::string_view(lhsSafe, lhsLen)).c_str(),
-                              DebugPreview(std::string_view(rhsSafe, rhsLen)).c_str(), result);
-            }
-        }
-        return result;
-    };
-
-    // Avoid the two strlen() passes and the Unicode machinery for the overwhelmingly common
-    // ASCII case. If either side contains UTF-8, restart in the full comparator so default-
-    // ignorable handling remains byte-for-byte compatible with the kernel casefold behavior.
-    size_t index = 0;
-    while (true) {
-        const uint8_t lhsByte = static_cast<uint8_t>(lhsSafe[index]);
-        const uint8_t rhsByte = static_cast<uint8_t>(rhsSafe[index]);
-        if ((lhsByte | rhsByte) >= 0x80) {
-            break;
-        }
-        const uint8_t lhsFolded = static_cast<uint8_t>(
-            lhsByte >= 'A' && lhsByte <= 'Z' ? lhsByte + ('a' - 'A') : lhsByte);
-        const uint8_t rhsFolded = static_cast<uint8_t>(
-            rhsByte >= 'A' && rhsByte <= 'Z' ? rhsByte + ('a' - 'A') : rhsByte);
-        if (lhsFolded != rhsFolded) {
-            return finishAscii(static_cast<int>(lhsFolded) - static_cast<int>(rhsFolded));
-        }
-        if (lhsByte == 0) {
-            return finishAscii(0);
-        }
-        ++index;
-    }
-
-    const size_t lhsLen = std::strlen(lhsSafe);
-    const size_t rhsLen = std::strlen(rhsSafe);
-    const int result = UnicodePolicy::CompareCaseFoldIgnoringDefaultIgnorables(
-        reinterpret_cast<const uint8_t*>(lhsSafe), lhsLen,
-        reinterpret_cast<const uint8_t*>(rhsSafe), rhsLen);
-    if (ShouldDebugLogLimited(gStrcasecmpLogCount)) {
-        DebugLogPrint(3, "FUSE", "strcasecmp lhs=%s rhs=%s result=%d",
-                      DebugPreview(std::string_view(lhsSafe, lhsLen)).c_str(),
-                      DebugPreview(std::string_view(rhsSafe, rhsLen)).c_str(), result);
-    }
-    return result;
-}
-
 // ABI adapter for android::base::EqualsIgnoreCase(string_view, string_view).
 extern "C" bool WrappedEqualsIgnoreCaseAbi(const char* lhsData, size_t lhsSize, const char* rhsData,
                                            size_t rhsSize) {
