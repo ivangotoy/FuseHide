@@ -630,6 +630,8 @@ This fork releases through `.forgejo/workflows/module-release.yml` (manual dispa
 
 The fork publishes one file per release, the module zip, and that zip is itself the signed FuseHide app: flashing it in the root manager first installs it as the app (the installer hands the zip to `pm install`, which also checks its signature, and stops the installation when that fails), so Zygisk mode needs no separate APK. The fork publishes no separate APK for LSPosed mode: flash the zip to install the app, enable FuseHide in LSPosed with the MediaProvider scope and reboot; the Zygisk module then finds the LSPosed scope at boot and disables itself, as described in the LSPosed note above.
 
+The fork's tests run offline, without a device: `sh app/src/test/cpp/run.sh` builds and runs the host C++ tests of the native path policy (needs a C++20 compiler, `CXX` overrides `c++`), `./gradlew :app:testDebugUnitTest` runs the JVM unit tests, and `bash .forgejo/tests/run.sh` tests the release pipeline in `.forgejo/` with stubbed forge, signer and build tools (needs bash, python3, git, zip and unzip; keytool for the build cases). The release build runs the first two before it builds the zip.
+
 ## License
 
 FuseHide is licensed under the [Apache License 2.0](LICENSE).

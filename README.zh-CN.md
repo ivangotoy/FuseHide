@@ -635,6 +635,8 @@ https://github.com/XiaoTong6666/FuseHide/releases
 
 本 fork 每次发布只提供一个文件，即模块 zip，而该 zip 本身就是已签名的 FuseHide 应用：在 root 管理器中刷入时会先将其安装为应用（安装脚本把 zip 交给 `pm install`，后者同时检查签名，失败时安装中止），因此 Zygisk 模式无需单独的 APK。本 fork 不为 LSPosed 模式单独发布 APK：刷入 zip 以安装应用，在 LSPosed 中启用 FuseHide 并勾选 MediaProvider 作用域，然后重启；Zygisk 模块会在启动时检测到 LSPosed 作用域并自行禁用，见上文 LSPosed 说明。
 
+本 fork 的测试可离线运行，无需设备：`sh app/src/test/cpp/run.sh` 构建并运行 native 路径策略的主机 C++ 测试（需要 C++20 编译器，可用 `CXX` 替代 `c++`），`./gradlew :app:testDebugUnitTest` 运行 JVM 单元测试，`bash .forgejo/tests/run.sh` 使用模拟的 forge、签名器和构建工具测试 `.forgejo/` 中的发布流程（需要 bash、python3、git、zip 和 unzip；构建相关用例需要 keytool）。release 构建会在构建 zip 之前运行前两项测试。
+
 ## 许可证
 
 FuseHide 整体采用 [Apache License 2.0](LICENSE)。
