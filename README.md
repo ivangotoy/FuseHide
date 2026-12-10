@@ -628,6 +628,8 @@ The release workflow publishes both APK artifacts and a standalone Zygisk module
 
 This fork releases through `.forgejo/workflows/module-release.yml` (manual dispatch): it stops when upstream `main` has commits this fork's `main` does not have yet (upstream changes are merged and reviewed in `main` first), runs the unit tests, builds the release module zip as an unprivileged user with a throwaway key, then, as root after that user's processes are gone, signs it with the fork's signing key (APK signature scheme v2 only), checks that the signer certificate is the fork's and publishes it with version `1.<commit count>-ci<run>` on the fork's Forgejo releases page. The root manager's update dialog shows the fork's [CHANGELOG.md](CHANGELOG.md).
 
+The fork publishes one file per release, the module zip, and that zip is itself the signed FuseHide app: flashing it in the root manager first installs it as the app (the installer hands the zip to `pm install`, which also checks its signature, and stops the installation when that fails), so Zygisk mode needs no separate APK. The fork publishes no separate APK for LSPosed mode: flash the zip to install the app, enable FuseHide in LSPosed with the MediaProvider scope and reboot; the Zygisk module then finds the LSPosed scope at boot and disables itself, as described in the LSPosed note above.
+
 ## License
 
 FuseHide is licensed under the [Apache License 2.0](LICENSE).

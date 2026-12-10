@@ -633,6 +633,8 @@ https://github.com/XiaoTong6666/FuseHide/releases
 
 本 fork 通过 `.forgejo/workflows/module-release.yml`（手动触发）发布：若上游 `main` 有本 fork `main` 尚未包含的提交则停止（上游改动须先合并到 `main` 并审查），运行单元测试，以非特权用户使用一次性密钥构建 release 模块 zip，在该用户的进程全部结束后由 root 使用 fork 的签名密钥重新签名（仅 APK 签名方案 v2），检查签名证书是否为 fork 的证书，并以版本 `1.<commit count>-ci<run>` 发布到 fork 的 Forgejo releases 页面。root 管理器的更新对话框显示 fork 的 [CHANGELOG.md](CHANGELOG.md)。
 
+本 fork 每次发布只提供一个文件，即模块 zip，而该 zip 本身就是已签名的 FuseHide 应用：在 root 管理器中刷入时会先将其安装为应用（安装脚本把 zip 交给 `pm install`，后者同时检查签名，失败时安装中止），因此 Zygisk 模式无需单独的 APK。本 fork 不为 LSPosed 模式单独发布 APK：刷入 zip 以安装应用，在 LSPosed 中启用 FuseHide 并勾选 MediaProvider 作用域，然后重启；Zygisk 模块会在启动时检测到 LSPosed 作用域并自行禁用，见上文 LSPosed 说明。
+
 ## 许可证
 
 FuseHide 整体采用 [Apache License 2.0](LICENSE)。
