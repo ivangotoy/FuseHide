@@ -380,6 +380,158 @@ else
     no "release token: Release step children: $(tr '\n' ' ' < "$EW/calls") $(tail -n 1 "$EW/step.err")"
 fi
 
+# release mode end to end: the real `module-ci.sh release` with this repo's module-ci.conf. The forge is
+# a curl shim first in PATH that serves the release API from files and stops on any request it does not
+# know; git is real, with the forge's clone URL rewritten to a local bare repo (the forge host is
+# .invalid, so nothing can reach a network).
+RM="$SCRATCH/release-mode"; mkdir -p "$RM/shims" "$RM/home" "$RM/tmp"
+cat > "$RM/shims/curl" <<'EOF'
+#!/usr/bin/env python3
+import json, os, shutil, subprocess, sys
+st = os.environ["SHIM_STATE"]
+srv = "https://forge.example.invalid"
+api = srv + "/api/v1/repos/owner/FuseHide"
+a, i, opt = sys.argv[1:], 0, {"-H": [], "-F": []}
+url = method = out = wfmt = data = None
+while i < len(a):
+    x = a[i]
+    if x in ("--connect-timeout", "--max-time", "--retry"):
+        i += 2; continue
+    if x in ("-X", "-o", "-w", "-d", "-H", "-F"):
+        v = a[i + 1]; i += 2
+        if x == "-X": method = v
+        elif x == "-o": out = v
+        elif x == "-w": wfmt = v
+        elif x == "-d": data = v
+        else: opt[x].append(v)
+        continue
+    if x.startswith("-"):
+        i += 1; continue
+    url = x; i += 1
+method = method or "GET"
+auth = "no"
+for h in opt["-H"]:
+    if h.startswith("@") and open(h[1:]).read().startswith("Authorization: token "):
+        auth = "yes"
+def log(s):
+    with open(os.path.join(st, "calls"), "a") as f: f.write(s + "\n")
+def fail(code=22):
+    sys.exit(code)
+def send(path):
+    if out: shutil.copyfile(path, out)
+    else: sys.stdout.buffer.write(open(path, "rb").read())
+p = url[len(api):] if url.startswith(api) else url
+with open(os.path.join(st, "argv"), "a") as f: f.write(" ".join(a) + "\n")
+log("%s %s auth=%s" % (method, p, auth))
+published = os.path.exists(os.path.join(st, "published"))
+tag, name = os.environ["SHIM_TAG"], os.environ["SHIM_ZIP"]
+if wfmt == "%{http_code}" and p in ("/releases/tags/" + tag, "/tags/" + tag):
+    print(404, end=""); sys.exit(0)
+if (method, p) == ("GET", "/releases?draft=false&limit=50"):
+    print("[]"); sys.exit(0)
+if (method, p) == ("POST", "/releases"):
+    open(os.path.join(st, "draft.json"), "w").write(data); print('{"id": 11}'); sys.exit(0)
+if (method, p) == ("POST", "/releases/11/assets?name=" + name):
+    if os.environ.get("SHIM_FAIL") == "upload": fail()
+    shutil.copyfile(opt["-F"][0].split("=@", 1)[1], os.path.join(st, "asset")); print('{"id": 21}'); sys.exit(0)
+if (method, p) == ("GET", "/releases/11/assets/21"):
+    print(json.dumps({"browser_download_url": srv + "/attachments/0001"})); sys.exit(0)
+if (method, p) == ("GET", srv + "/attachments/0001"):
+    send(os.path.join(st, "asset")); sys.exit(0)
+if (method, p) == ("PATCH", "/releases/11"):
+    open(os.path.join(st, "publish.json"), "w").write(data); open(os.path.join(st, "published"), "w").close()
+    print("{}"); sys.exit(0)
+if (method, p) == ("GET", "/tags/" + tag) and published:
+    sha = json.load(open(os.path.join(st, "publish.json")))["target_commitish"]
+    print(json.dumps({"commit": {"sha": sha}})); sys.exit(0)
+if (method, p) == ("GET", srv + "/owner/FuseHide/releases/download/%s/%s" % (tag, name)) and published:
+    send(os.path.join(st, "asset")); sys.exit(0)
+if (method, p) == ("GET", "/releases/11"):
+    print(json.dumps({"draft": not published})); sys.exit(0)
+if (method, p) == ("DELETE", "/releases/11"):
+    print("{}"); sys.exit(0)
+if (method, p) == ("GET", srv + "/owner/FuseHide/raw/branch/main/.forgejo/update.json"):
+    r = subprocess.run(["git", "--git-dir", os.path.join(st, "forge.git"), "show", "main:.forgejo/update.json"], capture_output=True)
+    if r.returncode: fail()
+    sys.stdout.buffer.write(r.stdout); sys.exit(0)
+log("UNEXPECTED " + " ".join(a))
+sys.exit(99)
+EOF
+chmod +x "$RM/shims/curl"
+RM_CHANGELOG="$(env -i bash -c '. "$1"; printf %s "$CHANGELOG_PATH"' _ "$CONF")"
+RM_FEED=https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json
+# $1 case name; $2 nonempty: the dispatched commit lacks the changelog file. Leaves RS (shim state), RW
+# (workspace), RBASE (dispatched commit).
+rm_setup() {
+    RS="$RM/$1/state" RW="$RM/$1/work"; local s="$RM/$1/src"
+    mkdir -p "$RS" "$RW/.ci-out" "$s/.forgejo" "$RM/$1/run"
+    git init -q --bare "$RS/forge.git" && git -C "$RS/forge.git" symbolic-ref HEAD refs/heads/main &&
+    git init -q "$s" && cp "$CONF" "$s/.forgejo/module-ci.conf" &&
+    printf '{"version": "1.390-ci6", "versionCode": 390, "zipUrl": "", "changelog": ""}\n' > "$s/.forgejo/update.json" || return 1
+    if [ -z "${2:-}" ] && [ -n "$RM_CHANGELOG" ]; then
+        mkdir -p "$s/$(dirname "$RM_CHANGELOG")" && cp "$ROOT/$RM_CHANGELOG" "$s/$RM_CHANGELOG" || return 1
+    fi
+    git -C "$s" add -A && git -C "$s" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm fixture &&
+        git -C "$s" push -q "$RS/forge.git" HEAD:refs/heads/main || return 1
+    RBASE="$(git -C "$s" rev-parse HEAD)"
+    printf '[url "%s"]\n\tinsteadOf = https://forge.example.invalid/owner/FuseHide.git\n' "$RS/forge.git" > "$RM/$1/gitconfig"
+    mkdir -p "$RM/$1/z" && printf 'id=zygisk_fusehide\nversion=1.400-ci7\nversionCode=400\nupdateJson=%s\n' "$RM_FEED" > "$RM/$1/z/module.prop" &&
+        printf 'payload\n' > "$RM/$1/z/classes.dex" && (cd "$RM/$1/z" && zip -qX "$RW/.ci-out/module.zip" module.prop classes.dex) || return 1
+    printf '%s\n\n' "$RBASE" > "$RW/.ci-out/src"; printf '\n' > "$RW/.ci-out/desc"
+}
+rm_run() {
+    local path="$RM/shims:/usr/local/bin:/usr/bin:/bin"
+    [ "$(env -i PATH="$path" bash -c 'command -v curl')" = "$RM/shims/curl" ] || return 99
+    (cd "$RM/$1/run" && env -i PATH="$path" HOME="$RM/home" TMPDIR="$RM/tmp" LANG=C.UTF-8 \
+        GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$RM/$1/gitconfig" GIT_TERMINAL_PROMPT=0 \
+        SHIM_STATE="$RS" SHIM_TAG=v1.400-ci7 SHIM_ZIP=FuseHide-v1.400-ci7.zip SHIM_FAIL="${2:-}" \
+        SERVER_URL=https://forge.example.invalid REPOSITORY=owner/FuseHide BASE_SHA="$RBASE" RUN_NUMBER=7 \
+        RELEASE_TOKEN="$(printf 'fixture-%s' release)" bash "$CI" release "$RW") > "$RM/$1.out" 2>&1
+}
+# line number of the first call matching $1 in the shim log (0: none)
+rm_at() { grep -n -m1 -- "$1" "$RS/calls" | cut -d: -f1 | grep . || echo 0; }
+rm_feed() { git --git-dir "$RS/forge.git" show main:.forgejo/update.json | jget "$1"; }
+eval "$(sed -n '/^jget() /,/^print(d)/p' "$CI")"
+
+rm_setup ok && rm_run ok; rc=$?
+check "release mode: publishes and exits 0" [ "$rc" = 0 ]
+check "release mode: every forge request was one the release flow makes" sh -c '[ -s "$1" ] && ! grep -q UNEXPECTED "$1"' _ "$RS/calls"
+check "release mode: draft, upload, download back, publish, anonymous download, feed check in that order" \
+    sh -c '[ "$1" -gt 0 ] && [ "$1" -lt "$2" ] && [ "$2" -lt "$3" ] && [ "$3" -lt "$4" ] && [ "$4" -lt "$5" ] && [ "$5" -lt "$6" ]' \
+    _ "$(rm_at '^POST /releases auth=yes$')" "$(rm_at '^POST /releases/11/assets?name=FuseHide-v1.400-ci7.zip auth=yes$')" \
+    "$(rm_at '^GET https://forge.example.invalid/attachments/0001 auth=yes$')" "$(rm_at '^PATCH /releases/11 auth=yes$')" \
+    "$(rm_at '^GET https://forge.example.invalid/owner/FuseHide/releases/download/v1.400-ci7/FuseHide-v1.400-ci7.zip auth=no$')" \
+    "$(rm_at '^GET https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json auth=no$')"
+check "release mode: no release deleted after a publish" [ "$(rm_at '^DELETE ')" = 0 ]
+rm_body="$(jget body < "$RS/draft.json" 2>/dev/null)"
+check "release mode: draft names tag, versionCode and the zip's sha256" \
+    sh -c '[ "$1" = v1.400-ci7 ] && [ "$2" = True ] && printf "%s\n" "$3" | grep -qx "versionCode 400" && printf "%s\n" "$3" | grep -qx "sha256 $4  FuseHide-v1.400-ci7.zip"' \
+    _ "$(jget tag_name < "$RS/draft.json" 2>/dev/null)" "$(jget draft < "$RS/draft.json" 2>/dev/null)" "$rm_body" \
+    "$(sha256sum < "$RW/.ci-out/module.zip" | cut -d' ' -f1)"
+check "release mode: the uploaded asset is the built zip byte for byte" cmp -s "$RS/asset" "$RW/.ci-out/module.zip"
+check "release mode: published at the dispatched commit" [ "$(jget target_commitish < "$RS/publish.json" 2>/dev/null)" = "$RBASE" ]
+check "release mode: update.json in main offers the release" \
+    sh -c '[ "$1" = 1.400-ci7 ] && [ "$2" = 400 ] && [ "$3" = https://forge.example.invalid/owner/FuseHide/releases/download/v1.400-ci7/FuseHide-v1.400-ci7.zip ]' \
+    _ "$(rm_feed version)" "$(rm_feed versionCode)" "$(rm_feed zipUrl)"
+check "release mode: update.json's changelog is the conf's CHANGELOG_PATH at the dispatched commit, and that file is there" \
+    sh -c '[ -n "$3" ] && [ "$1" = "https://forge.example.invalid/owner/FuseHide/raw/commit/$2/$3" ] && git --git-dir "$4" cat-file -e "$2:$3"' \
+    _ "$(rm_feed changelog)" "$RBASE" "$RM_CHANGELOG" "$RS/forge.git"
+check "release mode: the update.json commit sits on the dispatched commit" \
+    sh -c '[ "$(git --git-dir "$1" rev-parse main^)" = "$2" ] && [ "$(git --git-dir "$1" log -1 --format=%s main)" = "update.json: 1.400-ci7 (versionCode 400)" ]' _ "$RS/forge.git" "$RBASE"
+check "release mode: the token is in no curl argv and not in the output" sh -c '[ -s "$1" ] && ! grep -qF "fixture-release" "$1" "$2"' _ "$RS/argv" "$RM/ok.out"
+
+rm_setup upfail && rm_run upfail upload; rc=$?
+check "release mode, upload fails: release stopped" sh -c '[ "$1" != 0 ] && [ "$1" != 99 ]' _ "$rc"
+check "release mode, upload fails: the confirmed draft is deleted, nothing published" \
+    sh -c '[ "$1" -gt 0 ] && [ "$2" -gt "$1" ] && [ "$3" = 0 ]' _ "$(rm_at '^GET /releases/11 auth=yes$')" "$(rm_at '^DELETE /releases/11 auth=yes$')" "$(rm_at '^PATCH ')"
+check "release mode, upload fails: update.json in main unchanged" [ "$(git --git-dir "$RS/forge.git" rev-parse main)" = "$RBASE" ]
+
+if [ -n "$RM_CHANGELOG" ]; then
+    rm_setup nolog nolog && rm_run nolog; rc=$?
+    check "release mode, changelog missing from the dispatched commit: refused before any draft" \
+        sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "changelog .* is not in" "$2" && [ "$3" = 0 ]' _ "$rc" "$RM/nolog.out" "$(rm_at '^POST ')"
+fi
+
 # .gitignore: upstream ignores /app/src/test/; the fork's tests live there, so a new test file must not be
 # ignored (a test left out of a commit still passes in the worktree). Real: the repo's .gitignore in a
 # scratch repo.
