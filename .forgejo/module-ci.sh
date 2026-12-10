@@ -168,7 +168,7 @@ if [ "$MODE" = build ]; then
     # release step's reads, into root's read or write of any file. Only a real directory and, for
     # each name, nothing or a regular file with a single link are used.
     [ -d "$OUT" ] && [ ! -L "$OUT" ] || die "$OUT is not a directory"
-    for f in module.zip upstream-desc desc src merge.bundle; do
+    for f in module.zip upstream-desc desc src; do
         [ ! -L "$OUT/$f" ] && { [ ! -e "$OUT/$f" ] || { [ -f "$OUT/$f" ] && [ "$(stat -c %h -- "$OUT/$f")" = 1 ]; }; } \
             || die "$OUT/$f is not a regular file with a single link"
     done

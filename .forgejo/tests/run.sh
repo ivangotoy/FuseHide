@@ -301,9 +301,12 @@ check "signer certificate mismatch: nothing to publish" [ ! -e "$BW/.ci-out/modu
 T_BUILD='printf "%040d\n\n" 0 > "$OUT/src"' bm_work forgedsrc "$NOUID" && run_bm; rc=$?
 check "build-user record: a rewritten source record is replaced by root's after the kill" \
     sh -c '[ "$1" = 0 ] && [ "$(head -n1 "$2")" = "$(git -C "$3" rev-parse HEAD)" ]' _ "$rc" "$BW/.ci-out/src" "$BW"
-T_BUILD='ln -sf /dev/null "$OUT/merge.bundle"' bm_work linkbundle "$NOUID" && run_bm; rc=$?
-check "build-user record: a link left as merge.bundle stops the build before signing" \
-    sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "merge.bundle is not a regular file" "$2" && [ "$3" = 0 ]' _ "$rc" "$BW.out" "$(first_at '^java ')"
+# root writes "$OUT/desc" after the kill: a link the build user left there must not redirect that write
+printf 'keep\n' > "$B/victim"
+T_BUILD='ln -sf "$OUT/../../victim" "$OUT/desc"' bm_work linkdesc "$NOUID" && run_bm; rc=$?
+check "build-user record: a link left as desc stops the build before root writes through it or signs" \
+    sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "desc is not a regular file" "$2" && [ "$3" = 0 ] && [ "$(cat "$4")" = keep ]' \
+    _ "$rc" "$BW.out" "$(first_at '^java ')" "$B/victim"
 # upstream (a local repo here): the release builds the dispatched commit only. Upstream commits that
 # commit lacks stop the build before the build user runs; nothing is merged.
 mkup() { UP="$B/up-$1"; rm -rf "$UP"; git clone -q "$BW" "$UP" && git -C "$UP" checkout -q -B main &&
