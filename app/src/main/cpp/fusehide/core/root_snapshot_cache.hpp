@@ -34,6 +34,36 @@ inline bool RootSnapshotStampMatches(const RootSnapshotStamp& cached,
            cached.dirMtimeNs == live.dirMtimeNs && cached.dirCtimeNs == live.dirCtimeNs;
 }
 
+// Whether a root listing may be stored: its first entry has a name. An empty listing is not stored
+// (the next read lists the root again), nor MediaProvider's error result, a first entry without a
+// name.
+inline bool RootSnapshotListingCacheable(const DirectoryEntries& entries) {
+    return !entries.empty() && entries.front() != nullptr && !entries.front()->d_name.empty();
+}
+
+inline bool RootSnapshotListingCacheable(const ValueDirectoryEntries& entries) {
+    return !entries.empty() && !entries.front().d_name.empty();
+}
+
+// Whether a listing read under stamp may be stored for canonicalRootPath: the session that read it
+// is still the live one, the path names a root and the listing is cacheable.
+inline bool RootSnapshotStoreAdmitted(const RootSnapshotStamp& stamp, const SessionToken& live,
+                                      std::string_view canonicalRootPath, bool listingCacheable) {
+    return static_cast<bool>(live) && live == stamp.session && !canonicalRootPath.empty() &&
+           listingCacheable;
+}
+
+// Whether no generation moved since stamp was taken. Checked under the cache lock right before the
+// store: a rule, package-set or root change during the read leaves the listing unstored.
+inline bool RootSnapshotGenerationsUnchanged(const RootSnapshotStamp& stamp,
+                                             uint64_t configGeneration,
+                                             uint64_t packageSetGeneration,
+                                             uint64_t parentGeneration) {
+    return stamp.configGeneration == configGeneration &&
+           stamp.packageSetGeneration == packageSetGeneration &&
+           stamp.parentGeneration == parentGeneration;
+}
+
 // The current stamp of the root directory open as dirp (dirp may be null).
 RootSnapshotStamp SampleRootSnapshotStamp(DIR* dirp);
 

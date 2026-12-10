@@ -54,18 +54,6 @@ std::atomic<uint64_t> gRootSnapshotParentGeneration{1};
 
 namespace {
 
-bool CanCacheRootSnapshotEntries(const DirectoryEntries& entries) {
-    if (entries.empty()) {
-        return false;
-    }
-    const auto& first = entries.front();
-    return first != nullptr && !first->d_name.empty();
-}
-
-bool CanCacheRootSnapshotEntries(const ValueDirectoryEntries& entries) {
-    return !entries.empty() && !entries.front().d_name.empty();
-}
-
 template <typename Entries>
 Entries CloneDirectoryEntries(const Entries& entries) {
     return Entries(entries.begin(), entries.end());
@@ -198,8 +186,8 @@ void MaybeStoreRootSnapshotCache(uint32_t uid, std::string_view path,
                                  const RootSnapshotStamp& stamp, const Entries& entries) {
     const SessionToken token = CurrentSessionToken();
     const std::string canonicalPath = std::string(path);
-    if (!token || token != stamp.session || canonicalPath.empty() ||
-        !CanCacheRootSnapshotEntries(entries)) {
+    if (!RootSnapshotStoreAdmitted(stamp, token, canonicalPath,
+                                   RootSnapshotListingCacheable(entries))) {
         return;
     }
 
@@ -216,9 +204,10 @@ void MaybeStoreRootSnapshotCache(uint32_t uid, std::string_view path,
     std::lock_guard<std::mutex> lock(gRootSnapshotCacheMutex);
     // Recheck all generations after the expensive directory read/filter work so a concurrent rule
     // or root mutation change becomes a miss instead of storing stale filtered entries.
-    if (gHideConfigGeneration.load(std::memory_order_acquire) != stamp.configGeneration ||
-        gUidPackageSetGeneration.load(std::memory_order_acquire) != stamp.packageSetGeneration ||
-        gRootSnapshotParentGeneration.load(std::memory_order_acquire) != stamp.parentGeneration) {
+    if (!RootSnapshotGenerationsUnchanged(
+            stamp, gHideConfigGeneration.load(std::memory_order_acquire),
+            gUidPackageSetGeneration.load(std::memory_order_acquire),
+            gRootSnapshotParentGeneration.load(std::memory_order_acquire))) {
         return;
     }
     RootSnapshotCacheEntry cacheEntry{stamp, rule, nullptr, nullptr};
