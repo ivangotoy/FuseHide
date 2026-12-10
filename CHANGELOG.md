@@ -6,6 +6,12 @@ releases page.
 
 ## 2026-12-10
 
+- On a MediaProvider without its package-owned path check, the module counts that check as covered
+  by its case-insensitive compare hook again, instead of retrying a hook that cannot be installed
+  and reporting the core hooks incomplete.
+- Unused strcasecmp hook code removed.
+- Release pipeline: version codes stay above upstream's last release (v239), and the check of the
+  build user's output no longer names a file the build never writes.
 - The update dialog of the root manager shows this changelog instead of the whole README.
 - README: the release zip is itself the signed FuseHide app; flashing it installs the app, also for
   LSPosed mode, where the Zygisk module disables itself when it finds the LSPosed scope at boot
