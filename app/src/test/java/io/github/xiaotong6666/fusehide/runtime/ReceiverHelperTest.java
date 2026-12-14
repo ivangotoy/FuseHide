@@ -79,6 +79,23 @@ public class ReceiverHelperTest {
     }
 
     @Test
+    public void exportedReceiverWithItsOwnPermissionRequiresThatPermission() {
+        String control =
+                io.github.xiaotong6666.fusehide.BuildConfig.APPLICATION_ID + ".permission.CONTROL_MEDIA_PROVIDER";
+        for (int sdk : new int[] {31, 33}) {
+            RecordingContext context = new RecordingContext();
+            new ReceiverHelper(context, sdk).registerExported(receiver(), new IntentFilter("x"), control);
+            assertEquals(1, context.permissions.size());
+            assertEquals(control, context.permissions.get(0));
+        }
+    }
+
+    @Test(expected = NullPointerException.class)
+    public void exportedReceiverWithoutAPermissionIsRefused() {
+        new ReceiverHelper(new RecordingContext(), 33).registerExported(receiver(), new IntentFilter("x"), null);
+    }
+
+    @Test
     public void notExportedReceiverHasNoSenderPermissionOnApi33() {
         RecordingContext context = new RecordingContext();
         new ReceiverHelper(context, 33).register(receiver(), new IntentFilter("x"), false);

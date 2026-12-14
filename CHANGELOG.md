@@ -4,6 +4,14 @@ Changes of this fork's releases, newest first. The root manager shows this file 
 update. Releases before this file existed are listed with their build notes on the fork's Forgejo
 releases page.
 
+## 2026-12-14
+
+- Merged upstream: the FuseHide app can restart MediaProvider from its top bar, and the module's
+  Action button in the root manager now opens the app instead of restarting MediaProvider itself.
+- Merged upstream: diagnostics of directory listings (timings, counts, the reply pages). In this
+  fork they are written only while detailed debug logging is on; a missing original listing
+  callback is still logged as an error.
+
 ## 2026-12-10
 
 - On a MediaProvider without its package-owned path check, the module counts that check as covered

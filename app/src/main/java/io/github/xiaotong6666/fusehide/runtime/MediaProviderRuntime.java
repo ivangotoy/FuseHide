@@ -16,10 +16,12 @@
 
 package io.github.xiaotong6666.fusehide.runtime;
 
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import io.github.xiaotong6666.fusehide.config.CompanionTrust;
@@ -37,6 +39,8 @@ public final class MediaProviderRuntime {
 
     private static final String APP_PACKAGE = io.github.xiaotong6666.fusehide.BuildConfig.APPLICATION_ID;
     private static final String ACTION_GET_STATUS = APP_PACKAGE + ".GET_STATUS";
+    private static final String ACTION_RESTART_MEDIA_PROVIDER = APP_PACKAGE + ".RESTART_MEDIA_PROVIDER";
+    private static final String PERMISSION_CONTROL_MEDIA_PROVIDER = APP_PACKAGE + ".permission.CONTROL_MEDIA_PROVIDER";
     // Main-looper owned; native arbitration still guards different class loaders.
     private static MediaProviderRuntime instance;
     private static final int MAX_START_ATTEMPTS = 3;
@@ -118,6 +122,40 @@ public final class MediaProviderRuntime {
                     th -> LOGGER.w("observe user 0 config " + uri, th));
         }
         configObserver.start();
+    }
+
+    public static boolean requestRestart(Context context, String packageName, PendingIntent acknowledgement) {
+        if (context == null || acknowledgement == null) {
+            return false;
+        }
+
+        if (HideConfigStore.PACKAGE_MEDIA.equals(packageName)
+                || HideConfigStore.PACKAGE_MEDIA_GOOGLE.equals(packageName)) {
+            context.sendBroadcast(new Intent(ACTION_RESTART_MEDIA_PROVIDER)
+                    .setPackage(packageName)
+                    .putExtra("restart_ack", acknowledgement));
+            return true;
+        }
+
+        // Hook status is asynchronous. The manager may be opened and the action
+        // pressed before the current MediaProvider package has replied. Target
+        // both known module package names instead of making the action depend on
+        // that transient UI state; only the injected process has this receiver.
+        context.sendBroadcast(new Intent(ACTION_RESTART_MEDIA_PROVIDER)
+                .setPackage(HideConfigStore.PACKAGE_MEDIA)
+                .putExtra("restart_ack", acknowledgement));
+        context.sendBroadcast(new Intent(ACTION_RESTART_MEDIA_PROVIDER)
+                .setPackage(HideConfigStore.PACKAGE_MEDIA_GOOGLE)
+                .putExtra("restart_ack", acknowledgement));
+        return true;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static PendingIntent restartAcknowledgement(Intent intent) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return intent.getParcelableExtra("restart_ack", PendingIntent.class);
+        }
+        return intent.getParcelableExtra("restart_ack");
     }
 
     private void registerStatusReceiver() {
@@ -208,6 +246,33 @@ public final class MediaProviderRuntime {
             packageFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
             packageFilter.addDataScheme("package");
             receivers.register(packageStateReceiver, packageFilter, false);
+
+            BroadcastReceiver processControlReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null || !ACTION_RESTART_MEDIA_PROVIDER.equals(intent.getAction())) {
+                        return;
+                    }
+                    PendingIntent acknowledgement = restartAcknowledgement(intent);
+                    if (acknowledgement == null || !APP_PACKAGE.equals(acknowledgement.getCreatorPackage())) {
+                        LOGGER.w("ignore restart request without manager acknowledgement");
+                        return;
+                    }
+                    try {
+                        acknowledgement.send();
+                    } catch (PendingIntent.CanceledException e) {
+                        LOGGER.e("restart acknowledgement cancelled", e);
+                        return;
+                    }
+                    LOGGER.i("restart requested by manager");
+                    HideConfigNativeBridge.terminateCurrentProcess();
+                }
+            };
+            receivers.registerExported(
+                    processControlReceiver,
+                    new IntentFilter(ACTION_RESTART_MEDIA_PROVIDER),
+                    PERMISSION_CONTROL_MEDIA_PROVIDER);
+
             // Register status last, so partially registered runtimes never advertise readiness.
             StatusBroadcastReceiver receiver = new StatusBroadcastReceiver(
                     app instanceof android.content.ContextWrapper

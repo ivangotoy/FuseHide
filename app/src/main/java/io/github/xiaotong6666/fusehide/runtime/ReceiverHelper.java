@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat;
 import io.github.xiaotong6666.fusehide.util.Logger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /** Tracks receiver registrations owned by one runtime start attempt. Main thread only. */
 final class ReceiverHelper {
@@ -46,12 +47,20 @@ final class ReceiverHelper {
     }
 
     void register(BroadcastReceiver receiver, IntentFilter filter, boolean exported) {
+        // Exported receivers (config reload, applied-config query, status) accept only senders
+        // holding FuseHide's signature permission: the FuseHide app itself.
+        register(receiver, filter, exported, exported ? SENDER_PERMISSION : null);
+    }
+
+    /** An exported receiver whose senders must hold senderPermission, a FuseHide signature permission. */
+    void registerExported(BroadcastReceiver receiver, IntentFilter filter, String senderPermission) {
+        register(receiver, filter, true, Objects.requireNonNull(senderPermission));
+    }
+
+    private void register(BroadcastReceiver receiver, IntentFilter filter, boolean exported, String senderPermission) {
         // Track the attempt before entering Android: registration may throw after
         // the local receiver dispatcher has already been allocated.
         registered.add(receiver);
-        // Exported receivers (config reload, applied-config query, status) accept only senders
-        // holding FuseHide's signature permission: the FuseHide app itself.
-        final String senderPermission = exported ? SENDER_PERMISSION : null;
         if (sdkInt >= 33) {
             context.registerReceiver(
                     receiver,
