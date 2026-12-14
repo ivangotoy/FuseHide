@@ -4,10 +4,14 @@
 #include "check.hpp"
 #include "fusehide/core/serial_worker.hpp"
 
+#include <grp.h>
 #include <pthread.h>
 #include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include <chrono>
+#include <cstdio>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -50,24 +54,42 @@ TEST(post_returns_before_its_task_runs_on_another_thread) {
 }
 
 // The native libraries are built with -fno-exceptions: a std::thread that cannot start would abort
-// MediaProvider. When no thread can start (a lowered process limit here), Post runs the task on
-// the posting thread before it returns, and a later Post starts a worker again.
-TEST(a_task_runs_on_the_posting_thread_when_no_thread_can_start) {
+// MediaProvider. When no thread can start (a process limit of 0 here), Post runs the task on the
+// posting thread before it returns, and a later Post starts a worker again. Runs in a child
+// process, so the limit and a uid change stay out of the other tests. The kernel does not apply
+// the process limit to root: run as root, the child first drops to an unprivileged uid. A child
+// that cannot refuse a thread fails the case instead of passing without testing anything.
+namespace {
+void PostWithoutThreads(int* hosttest_failures) {
+    if (geteuid() == 0) {
+        constexpr uid_t kNobody = 65534;
+        const bool dropped = setgroups(0, nullptr) == 0 &&
+                             setresgid(kNobody, kNobody, kNobody) == 0 &&
+                             setresuid(kNobody, kNobody, kNobody) == 0;
+        CHECK(dropped);
+        if (!dropped)
+            return;
+    }
     rlimit saved{};
-    if (getrlimit(RLIMIT_NPROC, &saved) != 0)
+    const bool read = getrlimit(RLIMIT_NPROC, &saved) == 0;
+    CHECK(read);
+    if (!read)
         return;
     rlimit low = saved;
-    low.rlim_cur = 1;
-    if (setrlimit(RLIMIT_NPROC, &low) != 0)
+    low.rlim_cur = 0;
+    const bool lowered = setrlimit(RLIMIT_NPROC, &low) == 0;
+    CHECK(lowered);
+    if (!lowered)
         return;
     pthread_t probe;
-    if (pthread_create(&probe, nullptr, [](void*) -> void* { return nullptr; }, nullptr) == 0) {
-        // The limit is not enforced for this user (root): nothing to test here.
+    const bool refused =
+        pthread_create(&probe, nullptr, [](void*) -> void* { return nullptr; }, nullptr) != 0;
+    CHECK(refused);
+    if (!refused) {
         pthread_join(probe, nullptr);
-        setrlimit(RLIMIT_NPROC, &saved);
         return;
     }
-    static auto* worker = new SerialWorker();
+    auto* worker = new SerialWorker();
     bool ran = false;
     std::thread::id ranOn;
     worker->Post([&] {
@@ -86,6 +108,24 @@ TEST(a_task_runs_on_the_posting_thread_when_no_thread_can_start) {
     });
     CHECK(done.WaitOpen());
     CHECK(laterOn != std::this_thread::get_id());
+}
+}  // namespace
+
+TEST(a_task_runs_on_the_posting_thread_when_no_thread_can_start) {
+    std::fflush(stdout);
+    const pid_t child = fork();
+    CHECK(child >= 0);
+    if (child < 0)
+        return;
+    if (child == 0) {
+        int failures = 0;
+        PostWithoutThreads(&failures);
+        std::fflush(stdout);
+        _exit(failures == 0 ? 0 : 1);
+    }
+    int status = 0;
+    CHECK(waitpid(child, &status, 0) == child);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 
 TEST(tasks_run_one_at_a_time_in_posting_order) {
