@@ -15,6 +15,7 @@ releases page.
   nothing.
 - The app sends its MediaProvider restart request only to a system package under MediaProvider's
   names, never to an app installed under the name the device's MediaProvider does not use.
+- Release pipeline: version codes stay above upstream's last release (now v242).
 - Merged upstream: diagnostics of directory listings (timings, counts, the reply pages). In this
   fork they are written only while detailed debug logging is on; a missing original listing
   callback is still logged as an error.
