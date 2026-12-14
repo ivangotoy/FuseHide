@@ -6,6 +6,9 @@ releases page.
 
 ## 2026-12-15
 
+- Storage root listings: a root that changed in the last two seconds is listed again instead of
+  served from the cached listing. File times move in coarse steps (two seconds on FAT), so an entry
+  created or removed right after the listing could leave them unchanged and the old listing served.
 - Source comments: the rule for withholding an emptied readdirplus page stands above the function
   it describes again, not above the one before it.
 

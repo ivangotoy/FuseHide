@@ -35,6 +35,20 @@ StubRuntime::~StubRuntime() {
 
 namespace fusehide {
 std::atomic<int> gSuspiciousDirectLogCount{0};
+std::atomic<uint64_t> gHideConfigGeneration{1};
+std::atomic<uint64_t> gUidPackageSetGeneration{1};
+// One live FUSE session for the whole test run.
+SessionToken CurrentSessionToken() {
+    static int session;
+    return {&session, 1};
+}
+uint64_t EffectiveHideRuleFingerprint(const std::shared_ptr<const CompiledHideRule>& rule) {
+    return rule ? rule->fingerprint : 0;
+}
+bool CompiledHideRulesSemanticallyEqual(const std::shared_ptr<const CompiledHideRule>& lhs,
+                                        const std::shared_ptr<const CompiledHideRule>& rhs) {
+    return lhs == rhs;
+}
 const std::shared_ptr<const CompiledHideRule>& BorrowHideRuleForUid(uint32_t) {
     return gStubRule;
 }

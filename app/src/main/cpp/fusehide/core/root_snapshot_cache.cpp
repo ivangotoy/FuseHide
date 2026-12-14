@@ -3,6 +3,7 @@
 #include "fusehide/core/root_snapshot_cache.hpp"
 
 #include <sys/stat.h>
+#include <time.h>
 
 #include <map>
 #include <tuple>
@@ -50,6 +51,11 @@ std::mutex gPendingRootSnapshotMutationsMutex;
 std::map<std::tuple<void*, uint64_t, uint64_t>, const char*> gPendingRootSnapshotMutations;
 std::atomic<uint64_t> gRootSnapshotParentGeneration{1};
 
+// File times come from the kernel's coarse clock and are cut to the filesystem's granularity (two
+// seconds for the mtime on FAT), so a root entry created or removed soon after a stat can leave
+// both times unchanged. A stamp whose times are this close to the clock is not trusted.
+constexpr int64_t kRootSnapshotSettleNs = 2000000000LL;
+
 }  // namespace
 
 namespace {
@@ -88,15 +94,21 @@ RootSnapshotStamp SampleRootSnapshotStamp(DIR* dirp) {
     stamp.configGeneration = gHideConfigGeneration.load(std::memory_order_acquire);
     stamp.packageSetGeneration = gUidPackageSetGeneration.load(std::memory_order_acquire);
     stamp.parentGeneration = gRootSnapshotParentGeneration.load(std::memory_order_acquire);
+    // The clock is read before the stat, so a change after the stat is later than now.
+    struct timespec now = {};
+    const bool clockRead = clock_gettime(CLOCK_REALTIME_COARSE, &now) == 0;
     struct stat st{};
     if (dirp != nullptr && fstat(dirfd(dirp), &st) == 0) {
-        stamp.dirKnown = true;
         stamp.dirDev = static_cast<uint64_t>(st.st_dev);
         stamp.dirIno = static_cast<uint64_t>(st.st_ino);
         stamp.dirMtimeNs =
             static_cast<int64_t>(st.st_mtim.tv_sec) * 1000000000LL + st.st_mtim.tv_nsec;
         stamp.dirCtimeNs =
             static_cast<int64_t>(st.st_ctim.tv_sec) * 1000000000LL + st.st_ctim.tv_nsec;
+        const int64_t settledBeforeNs =
+            static_cast<int64_t>(now.tv_sec) * 1000000000LL + now.tv_nsec - kRootSnapshotSettleNs;
+        stamp.dirKnown =
+            clockRead && stamp.dirMtimeNs < settledBeforeNs && stamp.dirCtimeNs < settledBeforeNs;
     }
     return stamp;
 }

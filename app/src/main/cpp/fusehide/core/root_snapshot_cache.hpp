@@ -64,7 +64,9 @@ inline bool RootSnapshotGenerationsUnchanged(const RootSnapshotStamp& stamp,
            stamp.parentGeneration == parentGeneration;
 }
 
-// The current stamp of the root directory open as dirp (dirp may be null).
+// The current stamp of the root directory open as dirp (dirp may be null). Its directory state is
+// unknown, so never served from cache, when the stat fails or the root changed in the last two
+// seconds.
 RootSnapshotStamp SampleRootSnapshotStamp(DIR* dirp);
 
 // The FUSE Wrapper checks that this is a visible storage-root path. An empty
