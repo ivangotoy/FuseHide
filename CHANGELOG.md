@@ -8,6 +8,8 @@ releases page.
 
 - Merged upstream: the FuseHide app can restart MediaProvider from its top bar, and the module's
   Action button in the root manager now opens the app instead of restarting MediaProvider itself.
+- README: the module's Action button opens the app; MediaProvider is restarted from the app's top
+  bar.
 - Merged upstream: diagnostics of directory listings (timings, counts, the reply pages). In this
   fork they are written only while detailed debug logging is on; a missing original listing
   callback is still logged as an error.

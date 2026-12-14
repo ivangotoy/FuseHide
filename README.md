@@ -380,7 +380,7 @@ Only the MediaProvider package present on your ROM needs to be active.
 
 The module installer extracts the correct ABI's `libfusehide.so`, installs the Zygisk library, and extracts the injected dex payload from the packaged APK.
 
-In KernelSU or Magisk, use the module's **Action** button and press **Volume Up** to restart MediaProvider (Volume Down cancels).
+In KernelSU or Magisk, the module's **Action** button opens the FuseHide app. To restart MediaProvider, use the restart button (**Restart MediaProvider**) in the top bar of the app's Home page; it works while the MediaProvider hook is active.
 
 Supported KernelSU versions can hot-install updates when the Zygisk loader and boot scripts
 are unchanged. Running processes are not reloaded automatically; otherwise, reboot.

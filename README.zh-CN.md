@@ -386,7 +386,7 @@ rm -f /data/user_de/*/com.android.providers.media.module/files/fusehide_companio
 
 模块安装器会根据当前 ABI 提取 `libfusehide.so`，安装 Zygisk library，并从打包 APK 中提取 injected dex payload。
 
-在 KernelSU 或 Magisk 中点击模块的 **Action**，按**音量上键**重启 MediaProvider，按音量下键取消。
+在 KernelSU 或 Magisk 中点击模块的 **Action** 会打开 FuseHide 应用。要重启 MediaProvider，请点击应用首页顶栏的重启按钮（**重启 MediaProvider**）；MediaProvider Hook 处于活动状态时可用。
 
 支持热安装的 KernelSU 可在 Zygisk 加载器和启动脚本未变化时热更新模块。热安装不会自动重载已运行的进程，其余情况仍需重启设备。
 
