@@ -4,6 +4,11 @@ Changes of this fork's releases, newest first. The root manager shows this file 
 update. Releases before this file existed are listed with their build notes on the fork's Forgejo
 releases page.
 
+## 2026-12-15
+
+- Source comments: the rule for withholding an emptied readdirplus page stands above the function
+  it describes again, not above the one before it.
+
 ## 2026-12-14
 
 - Merged upstream: the FuseHide app can restart MediaProvider from its top bar, and the module's
