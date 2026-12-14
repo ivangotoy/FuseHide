@@ -10,6 +10,9 @@ releases page.
   Action button in the root manager now opens the app instead of restarting MediaProvider itself.
 - README: the module's Action button opens the app; MediaProvider is restarted from the app's top
   bar.
+- MediaProvider honours a restart request only from the FuseHide app it trusts (the app whose
+  signing certificate it pinned); another app under FuseHide's name gets no answer and restarts
+  nothing.
 - Merged upstream: diagnostics of directory listings (timings, counts, the reply pages). In this
   fork they are written only while detailed debug logging is on; a missing original listing
   callback is still logged as an error.

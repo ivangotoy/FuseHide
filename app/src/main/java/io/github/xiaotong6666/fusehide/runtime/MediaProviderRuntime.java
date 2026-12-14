@@ -254,18 +254,24 @@ public final class MediaProviderRuntime {
                         return;
                     }
                     PendingIntent acknowledgement = restartAcknowledgement(intent);
-                    if (acknowledgement == null || !APP_PACKAGE.equals(acknowledgement.getCreatorPackage())) {
-                        LOGGER.w("ignore restart request without manager acknowledgement");
-                        return;
-                    }
-                    try {
-                        acknowledgement.send();
-                    } catch (PendingIntent.CanceledException e) {
-                        LOGGER.e("restart acknowledgement cancelled", e);
-                        return;
-                    }
-                    LOGGER.i("restart requested by manager");
-                    HideConfigNativeBridge.terminateCurrentProcess();
+                    RestartRequest.handle(
+                            app,
+                            acknowledgement == null
+                                    ? null
+                                    : new RestartRequest.Acknowledgement() {
+                                        @Override
+                                        public String creatorPackage() {
+                                            return acknowledgement.getCreatorPackage();
+                                        }
+
+                                        @Override
+                                        public void send() throws PendingIntent.CanceledException {
+                                            acknowledgement.send();
+                                        }
+                                    },
+                            APP_PACKAGE,
+                            CompanionTrust::isTrusted,
+                            HideConfigNativeBridge::terminateCurrentProcess);
                 }
             };
             receivers.registerExported(
