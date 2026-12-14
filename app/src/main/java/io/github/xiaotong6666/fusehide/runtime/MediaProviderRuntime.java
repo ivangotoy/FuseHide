@@ -30,8 +30,10 @@ import io.github.xiaotong6666.fusehide.config.DebugLogSettings;
 import io.github.xiaotong6666.fusehide.config.HideConfig;
 import io.github.xiaotong6666.fusehide.config.HideConfigNativeBridge;
 import io.github.xiaotong6666.fusehide.config.HideConfigStore;
+import io.github.xiaotong6666.fusehide.config.MediaPackages;
 import io.github.xiaotong6666.fusehide.status.StatusBroadcastReceiver;
 import io.github.xiaotong6666.fusehide.util.Logger;
+import java.util.List;
 
 /** Shared Java runtime for the injected MediaProvider process. */
 public final class MediaProviderRuntime {
@@ -129,25 +131,16 @@ public final class MediaProviderRuntime {
             return false;
         }
 
-        if (HideConfigStore.PACKAGE_MEDIA.equals(packageName)
-                || HideConfigStore.PACKAGE_MEDIA_GOOGLE.equals(packageName)) {
+        // Only system packages under MediaProvider's names get the request (and the
+        // acknowledgement in it); only the injected process has this receiver.
+        List<String> targets =
+                RestartRequest.targets(packageName, MediaPackages.broadcastTargets(context.getPackageManager()));
+        for (String target : targets) {
             context.sendBroadcast(new Intent(ACTION_RESTART_MEDIA_PROVIDER)
-                    .setPackage(packageName)
+                    .setPackage(target)
                     .putExtra("restart_ack", acknowledgement));
-            return true;
         }
-
-        // Hook status is asynchronous. The manager may be opened and the action
-        // pressed before the current MediaProvider package has replied. Target
-        // both known module package names instead of making the action depend on
-        // that transient UI state; only the injected process has this receiver.
-        context.sendBroadcast(new Intent(ACTION_RESTART_MEDIA_PROVIDER)
-                .setPackage(HideConfigStore.PACKAGE_MEDIA)
-                .putExtra("restart_ack", acknowledgement));
-        context.sendBroadcast(new Intent(ACTION_RESTART_MEDIA_PROVIDER)
-                .setPackage(HideConfigStore.PACKAGE_MEDIA_GOOGLE)
-                .putExtra("restart_ack", acknowledgement));
-        return true;
+        return !targets.isEmpty();
     }
 
     @SuppressWarnings("deprecation")
