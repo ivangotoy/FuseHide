@@ -134,6 +134,11 @@ mkdir -p "$R/repo/.forgejo"
 printf '{"version": "1.240-ci7", "versionCode": 240}\n' > "$R/repo/.forgejo/update.json"
 printf '[{"draft": false, "body": "Built by\\nversionCode 239\\nsha256 x"}, {"draft": true, "body": "versionCode 900"}, {"draft": false, "body": "versionCode 243"}, {"draft": false, "body": null}]' > "$R/list.json"
 check "last versionCode: highest published release wins over update.json" [ "$(lvc)" = 243 ]
+# the body's lines this script writes are above its first empty line: a versionCode line in the
+# changelog text below it (LF or CRLF), or in a hand-made release's text, is not a release's
+printf '{"version": "1.240-ci7", "versionCode": 240}\n' > "$R/repo/.forgejo/update.json"
+printf '[{"draft": false, "body": "Built by\\nversionCode 241\\nsha256 x\\n\\n### Fork fixes after 1.240-ci7\\nversionCode 900"}, {"draft": false, "body": "hand-made release\\r\\n\\r\\nversionCode 950"}]' > "$R/list.json"
+check "last versionCode: a versionCode line in a body's changelog text (after its first blank line) does not count" [ "$(lvc)" = 241 ]
 printf '[]' > "$R/list.json"
 check "last versionCode: update.json when no release" [ "$(lvc)" = 240 ]
 rm -f "$R/repo/.forgejo/update.json"
@@ -146,6 +151,28 @@ out="$(LIST_FAIL=1 lvc)"; rc=$?
 check "last versionCode: unreadable release list fails" [ "$rc" != 0 ]
 check "release: versionCode refused when not above the last published" \
     grep -qF '[ "$VC" -gt "$LAST_VC" ] || die' "$CI"
+
+# module-ci.sh notes() and the body lines after it, cut from the script and run in a release clone
+# whose update.json names the last release 1.0-ci4: the changelog section headed "... after 1.0-ci4"
+# as written (backticks, $, quotes, a versionCode line) after a blank line, not the older section or
+# what follows "---"; with no such section the body stays as it was
+NTD="$R/notes"
+rm -rf "$NTD"; mkdir -p "$NTD"; git init -q "$NTD"
+printf '%s\n' '{"version": "1.0-ci4", "versionCode": 5}' > "$NTD/u.json"
+printf '%s\n' '# Changelog' '' '### Fork fixes after 1.0-ci3' '' '* an older fix' '' '### Fork fixes after 1.0-ci4' '' \
+    '* a `ctl.sh` fix for $HOME "quoted"' 'versionCode 9999' '' '---' '' '## 0.9' '' '* upstream text' > "$NTD/CL.md"
+(cd "$NTD" && git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm c)
+nt_prog='/^notes() {/,/^\[ -z "$NOTES" \] || BODY=/p'
+nt_run() { (cd "$NTD" && CHANGELOG_PATH=CL.md UPDATE_JSON_PATH=u.json SRC_SHA="$(git rev-parse HEAD)" BODY="$(printf 'Built by module-release #1.\nversionCode 6')" \
+    bash -c 'set -euo pipefail; eval "$(sed -n "$2" "$1")"; printf "%s" "$BODY"' _ "$CI" "$nt_prog" 2>&1); }
+nt_got=$(nt_run)
+nt_want=$(printf '%s\n' 'Built by module-release #1.' 'versionCode 6' '' '### Fork fixes after 1.0-ci4' '' '* a `ctl.sh` fix for $HOME "quoted"' 'versionCode 9999')
+printf '%s\n' '{"version": "1.0-ci5", "versionCode": 6}' > "$NTD/u.json"
+(cd "$NTD" && git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm c)
+nt_none=$(nt_run)
+nt_none_want=$(printf 'Built by module-release #1.\nversionCode 6')
+check "release body: the changelog section after the last release, as written, after a blank line; not the older one or what follows ---" [ "$nt_got" = "$nt_want" ]
+check "release body: no changelog section after the last release: the body as it was" [ "$nt_none" = "$nt_none_want" ]
 
 # readers under pipefail (the lines cut from module-ci.sh, run as it runs them): prop_get takes the
 # first value of a key with many lines (module.prop in the zip is build-user data) and is not ended
