@@ -147,6 +147,18 @@ check "last versionCode: unreadable release list fails" [ "$rc" != 0 ]
 check "release: versionCode refused when not above the last published" \
     grep -qF '[ "$VC" -gt "$LAST_VC" ] || die' "$CI"
 
+# readers under pipefail (the lines cut from module-ci.sh, run as it runs them): prop_get takes the
+# first value of a key with many lines (module.prop in the zip is build-user data) and is not ended
+# by the SIGPIPE of a reader that quit early (status 141, no error line); a .ci-out/src that ends
+# before its second line is judged by the source-sha check, not ended in silence by the read
+P="$SCRATCH/pipefail"; mkdir -p "$P"
+{ printf 'id=x\nversion=v1-first\n'; awk 'BEGIN { for (i = 0; i < 40000; i++) print "version=v0-dup" }'; } > "$P/module.prop"
+out="$(bash -c 'set -euo pipefail; eval "$(sed -n "/^prop_get() /p" "$1")"; v="$(prop_get version "$2")"; echo "v=$v"' _ "$CI" "$P/module.prop" 2>&1)"; rc=$?
+check "release: prop_get of a key on 40000 lines: the first value, no SIGPIPE exit" [ "$rc:$out" = "0:v=v1-first" ]
+printf 'not-a-sha\n' > "$P/src"
+out="$(OUT="$P" bash -c 'set -euo pipefail; eval "$(sed -n "/^die() /p; /^{ read -r SRC_SHA/p; /^\[\[ \"\$SRC_SHA\" =~/p" "$1")"' _ "$CI" 2>&1)"; rc=$?
+check "release: a .ci-out/src without its second line: stopped by the source-sha check, with its error" [ "$rc:$out" = "1:ERROR: bad source sha" ]
+
 # uninstall.sh (module removal, as root): the hide config snapshot and the pinned app certificate
 # FuseHide saved in MediaProvider's device-protected data go with the module. Run with /data/
 # pointed at a scratch tree.
