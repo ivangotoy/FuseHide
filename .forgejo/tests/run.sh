@@ -502,7 +502,8 @@ EOF
 chmod +x "$RM/shims/curl"
 # git shim: with SHIM_FAIL=race1 (race on the first push) or raceall (on every push) it lands a foreign
 # commit on the forge's main right before the push, as another commit to main between the release's
-# fetch and its push would; every call then runs the real git
+# fetch and its push would; with lostreply the first push lands but answers failure, as one whose reply
+# was lost does; every other call runs the real git
 cat > "$RM/shims/git" <<'EOF'
 #!/usr/bin/env bash
 real="$(PATH=/usr/local/bin:/usr/bin:/bin command -v git)"
@@ -515,6 +516,10 @@ if [ "${1:-}" = push ] && { [ "$SHIM_FAIL" = race1 ] || [ "$SHIM_FAIL" = raceall
             c="$("${g[@]}" -c user.name=foreign -c user.email=foreign@example.invalid commit-tree "$tree" -p main -m "foreign $n")" &&
             "${g[@]}" update-ref refs/heads/main "$c" || exit 98
     fi
+fi
+if [ "${1:-}" = push ] && [ "$SHIM_FAIL" = lostreply ]; then
+    n=$(($(cat "$SHIM_STATE/pushes" 2>/dev/null || echo 0) + 1)); echo "$n" > "$SHIM_STATE/pushes"
+    if [ "$n" = 1 ]; then "$real" "$@" || exit 98; exit 1; fi
 fi
 exec "$real" "$@"
 EOF
@@ -631,6 +636,15 @@ check "release mode, main moves before every update.json push: stops after 3 pus
 check "release mode, main moves before every update.json push: main keeps the foreign commits, no feed check" \
     sh -c '[ "$(git --git-dir "$1" log -1 --format=%s main)" = "foreign 3" ] && [ "$2" = 0 ]' \
     _ "$RS/forge.git" "$(rm_at '^GET https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json')"
+# the first update.json push lands but its reply is lost: the next attempt finds main already carrying
+# this release's update.json and ends the loop, instead of a second identical commit (git commit refuses
+# an empty one, and set -e would end the release there without an error line or the feed check)
+rm_setup lostreply && rm_run lostreply lostreply; rc=$?
+check "release mode, the first update.json push lands but answers failure: exits 0, one update.json commit, feed checked" \
+    sh -c '[ "$1" = 0 ] && [ "$(cat "$2")" = 1 ] && [ "$(git --git-dir "$3" rev-parse main^)" = "$4" ] &&
+        [ "$(git --git-dir "$3" log -1 --format=%s main)" = "update.json: 1.400-ci7 (versionCode 400)" ] && [ "$5" -gt 0 ] && [ "$6" = 400 ]' \
+    _ "$rc" "$RS/pushes" "$RS/forge.git" "$RBASE" \
+    "$(rm_at '^GET https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json auth=no$')" "$(rm_feed versionCode)"
 
 # .gitignore: upstream ignores /app/src/test/; the fork's tests live there, so a new test file must not be
 # ignored (a test left out of a commit still passes in the worktree). Real: the repo's .gitignore in a

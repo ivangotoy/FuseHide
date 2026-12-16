@@ -428,6 +428,8 @@ PY
         sed -i -E "s|^version=.*|version=$(sedq "$VERSION")|; s|^versionCode=.*|versionCode=$VC|; s|^updateJson=.*|updateJson=$(sedq "$UPDATE_URL")|" "$SYNC_ROOT_PROP"
         git add -- "$SYNC_ROOT_PROP"
     fi
+    # a push whose reply was lost can have landed: main then carries these files already
+    if git diff --cached --quiet; then log "main already carries update.json $VERSION"; break; fi
     git commit -q -m "update.json: $VERSION (versionCode $VC)"
     git_auth push -q origin HEAD:refs/heads/main && break
     [ "$attempt" -lt "$PUSH_ATTEMPTS" ] || die "push of update.json failed after $PUSH_ATTEMPTS attempts (main kept moving)"
