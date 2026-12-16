@@ -521,14 +521,14 @@ EOF
 chmod +x "$RM/shims/git"
 RM_CHANGELOG="$(env -i bash -c '. "$1"; printf %s "$CHANGELOG_PATH"' _ "$CONF")"
 RM_FEED=https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json
-# $1 case name; $2 nonempty: the dispatched commit lacks the changelog file. Leaves RS (shim state), RW
-# (workspace), RBASE (dispatched commit).
+# $1 case name; $2 nonempty: the dispatched commit lacks the changelog file; $3 the version main's
+# update.json names (default 1.390-ci6). Leaves RS (shim state), RW (workspace), RBASE (dispatched commit).
 rm_setup() {
     RS="$RM/$1/state" RW="$RM/$1/work"; local s="$RM/$1/src"
     mkdir -p "$RS" "$RW/.ci-out" "$s/.forgejo" "$RM/$1/run"
     git init -q --bare "$RS/forge.git" && git -C "$RS/forge.git" symbolic-ref HEAD refs/heads/main &&
     git init -q "$s" && cp "$CONF" "$s/.forgejo/module-ci.conf" &&
-    printf '{"version": "1.390-ci6", "versionCode": 390, "zipUrl": "", "changelog": ""}\n' > "$s/.forgejo/update.json" || return 1
+    printf '{"version": "%s", "versionCode": 390, "zipUrl": "", "changelog": ""}\n' "${3:-1.390-ci6}" > "$s/.forgejo/update.json" || return 1
     if [ -z "${2:-}" ] && [ -n "$RM_CHANGELOG" ]; then
         mkdir -p "$s/$(dirname "$RM_CHANGELOG")" && cp "$ROOT/$RM_CHANGELOG" "$s/$RM_CHANGELOG" || return 1
     fi
@@ -591,6 +591,26 @@ if [ -n "$RM_CHANGELOG" ]; then
     rm_setup nolog nolog && rm_run nolog; rc=$?
     check "release mode, changelog missing from the dispatched commit: refused before any draft" \
         sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "changelog .* is not in" "$2" && [ "$3" = 0 ]' _ "$rc" "$RM/nolog.out" "$(rm_at '^POST ')"
+fi
+
+# release notes: the release body carries, after a blank line, the section of the repo's real CHANGELOG.md
+# headed "... after <V>", V the version main's update.json names (the newest such heading here)
+if [ -n "$RM_CHANGELOG" ]; then
+    rm_v="$(sed -nE 's/^#{2,6} .* after ([^ ]+)[ \t]*$/\1/p' "$ROOT/$RM_CHANGELOG" | sed -n 1p)"
+    rm_section="$(python3 -I -c 'import re, sys
+out = None
+for line in open(sys.argv[1], encoding="utf-8").read().splitlines():
+    if out is None:
+        if re.fullmatch(r"#{2,6} .* after " + re.escape(sys.argv[2]) + r"[ \t]*", line): out = [line]
+    elif re.match(r"#{1,6} |---[ \t]*$", line): break
+    else: out.append(line)
+print("\n".join(out or []).strip())' "$ROOT/$RM_CHANGELOG" "$rm_v")"
+    rm_setup notes "" "${rm_v:-none}" && rm_run notes; rc=$?
+    check "release mode, changelog has a section after the live version: the release body carries it after a blank line" \
+        sh -c '[ "$1" = 0 ] && [ -n "$2" ] && [ -n "$3" ] && case "$4" in *"
+versionCode 400"*"
+
+$3") exit 0 ;; *) exit 1 ;; esac' _ "$rc" "$rm_v" "$rm_section" "$(jget body < "$RS/draft.json" 2>/dev/null)"
 fi
 
 # a commit lands on main between the release's fetch and its push: the release is already published, so

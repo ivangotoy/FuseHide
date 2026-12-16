@@ -4,7 +4,11 @@ Changes of this fork's releases, newest first. The root manager shows this file 
 update. Releases before this file existed are listed with their build notes on the fork's Forgejo
 releases page.
 
-## 2026-12-15
+Each release has one section, headed "## <date> after <version>", where the version is the one in
+`.forgejo/update.json` when the section is started (the release that is live then). Changes go into
+that section until the next release; the release copies it into its release notes.
+
+## 2026-12-15 after 1.404-ci11
 
 - Storage root listings: a root that changed in the last two seconds is listed again instead of
   served from the cached listing. File times move in coarse steps (two seconds on FAT), so an entry
@@ -12,7 +16,7 @@ releases page.
 - Source comments: the rule for withholding an emptied readdirplus page stands above the function
   it describes again, not above the one before it.
 
-## 2026-12-14
+## 2026-12-14 after 1.395-ci10
 
 - Merged upstream: the FuseHide app can restart MediaProvider from its top bar, and the module's
   Action button in the root manager now opens the app instead of restarting MediaProvider itself.
@@ -28,7 +32,7 @@ releases page.
   fork they are written only while detailed debug logging is on; a missing original listing
   callback is still logged as an error.
 
-## 2026-12-10
+## 2026-12-10 after 1.370-ci9
 
 - On a MediaProvider without its package-owned path check, the module counts that check as covered
   by its case-insensitive compare hook again, instead of retrying a hook that cannot be installed
@@ -42,7 +46,7 @@ releases page.
   (otherwise disable it in the root manager).
 - README: how to run the fork's tests.
 
-## 2026-12-09
+## 2026-12-09 after 1.370-ci9
 
 - These changes left the module itself as released in 1.370-ci9 (versionCode 370).
 - Release pipeline: a release stops when upstream `main` has commits that this fork's `main` does
