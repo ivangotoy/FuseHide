@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "fusehide/hooks/wrappers.hpp"
+#include "fusehide/jni/debug_path_ops.hpp"
 #include "fusehide/jni/modified_utf8.hpp"
 #include "fusehide/runtime/native_runtime.hpp"
 
@@ -355,11 +356,7 @@ JNIEXPORT jint JNICALL Java_io_github_xiaotong6666_fusehide_debug_Utils_rmdir(JN
     (void)clazz;
     const char* c_path = env->GetStringUTFChars(path, nullptr);
 
-    jint ret = rmdir(c_path);
-    if (ret != 0)
-        ret = errno;
-    else
-        ret = 0;
+    const jint ret = fusehide::DebugRmdir(c_path);
     env->ReleaseStringUTFChars(path, c_path);
     return ret;
 }
@@ -370,11 +367,7 @@ JNIEXPORT jint JNICALL Java_io_github_xiaotong6666_fusehide_debug_Utils_unlink(J
     (void)clazz;
     const char* c_path = env->GetStringUTFChars(path, nullptr);
 
-    jint ret = unlink(c_path);
-    if (ret != 0)
-        ret = errno;
-    else
-        ret = 0;
+    const jint ret = fusehide::DebugUnlink(c_path);
     env->ReleaseStringUTFChars(path, c_path);
     return ret;
 }
@@ -385,11 +378,7 @@ JNIEXPORT jint JNICALL Java_io_github_xiaotong6666_fusehide_debug_Utils_mkdir(JN
     (void)clazz;
     const char* c_path = env->GetStringUTFChars(path, nullptr);
 
-    jint ret = mkdir(c_path, 0777);
-    if (ret != 0)
-        ret = errno;
-    else
-        ret = 0;
+    const jint ret = fusehide::DebugMkdir(c_path);
     env->ReleaseStringUTFChars(path, c_path);
     return ret;
 }
@@ -402,11 +391,7 @@ JNIEXPORT jint JNICALL Java_io_github_xiaotong6666_fusehide_debug_Utils_rename(J
     const char* c_old_path = env->GetStringUTFChars(old_path, nullptr);
     const char* c_new_path = env->GetStringUTFChars(new_path, nullptr);
 
-    jint ret = rename(c_old_path, c_new_path);
-    if (ret != 0)
-        ret = errno;
-    else
-        ret = 0;
+    const jint ret = fusehide::DebugRename(c_old_path, c_new_path);
     env->ReleaseStringUTFChars(old_path, c_old_path);
     env->ReleaseStringUTFChars(new_path, c_new_path);
     return ret;
@@ -418,13 +403,7 @@ JNIEXPORT jint JNICALL Java_io_github_xiaotong6666_fusehide_debug_Utils_create(J
     (void)clazz;
     const char* c_path = env->GetStringUTFChars(path, nullptr);
 
-    const int fd = open(c_path, O_CREAT | O_EXCL | O_CLOEXEC | O_RDWR, 0666);
-    jint ret = 0;
-    if (fd < 0) {
-        ret = errno;
-    } else {
-        close(fd);
-    }
+    const jint ret = fusehide::DebugCreate(c_path);
     env->ReleaseStringUTFChars(path, c_path);
     return ret;
 }

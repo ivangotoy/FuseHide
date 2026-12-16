@@ -8,6 +8,13 @@ Each release has one section, headed "## <date> after <version>", where the vers
 `.forgejo/update.json` when the section is started (the release that is live then). Changes go into
 that section until the next release; the release copies it into its release notes.
 
+## 2026-12-16 after 1.408-ci12
+
+- Debug tab: Create, Mkdir, Rmdir, Unlink and Rename hand a path with a character above U+FFFF
+  (emoji and the like) to the file system in standard UTF-8. Before, such a character reached it in
+  JNI's modified UTF-8 (two 3-byte halves), so Create and Mkdir made an entry with a different name
+  and the others answered "not found" for the real entry.
+
 ## 2026-12-15 after 1.404-ci11
 
 - Storage root listings: a root that changed in the last two seconds is listed again instead of
