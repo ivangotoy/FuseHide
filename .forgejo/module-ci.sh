@@ -35,7 +35,8 @@
 #   release_files()                 optional, release step: writes extra fork-only files for the
 #                                   update.json commit (in-app update feeds) and lists them in
 #                                   RELEASE_FILES; sees VERSION VC TAG ZIP_NAME ZIP_URL ZIP_SHA ZIP_SIZE
-#                                   BUILT_VERSION SRC_SHA BODY CHANGELOG_URL UPDATE_URL
+#                                   BUILT_VERSION SRC_SHA BODY CHANGELOG_URL UPDATE_URL; runs again on
+#                                   each push attempt, on a fresh checkout of main
 set -euo pipefail
 # git has no timeout of its own: a fetch/clone/push whose server stops sending fails after
 # 60 s below 1 KiB/s instead of holding the runner until the job timeout (values set by the
@@ -402,28 +403,37 @@ for i in 1 2 3 4 5; do curl -fsSL --connect-timeout 30 --max-time 600 -o "$REL/a
 [ "$(sha "$REL/anon.zip")" = "$ZIP_SHA" ] || die "anonymous download of $ZIP_URL differs"
 log "published $TAG"
 
-# update.json (and the fork-owned module.prop) in main
-git_auth fetch -q origin main
-git checkout -q -B main FETCH_HEAD
-mkdir -p "$(dirname "$UPDATE_JSON_PATH")"
-python3 -I - "$UPDATE_JSON_PATH" "$VERSION" "$VC" "$ZIP_URL" "$CHANGELOG_URL" <<'PY'
+# update.json (and the fork-owned module.prop) in main. A commit that lands on main between the fetch
+# and the push makes the push fail with the release already published: fetch, write, commit and push
+# again on the new tip, at most PUSH_ATTEMPTS times
+PUSH_ATTEMPTS=3
+attempt=1
+while :; do
+    git_auth fetch -q origin main
+    git checkout -q -B main FETCH_HEAD
+    mkdir -p "$(dirname "$UPDATE_JSON_PATH")"
+    python3 -I - "$UPDATE_JSON_PATH" "$VERSION" "$VC" "$ZIP_URL" "$CHANGELOG_URL" <<'PY'
 import json, sys
 path, version, vc, zip_url, changelog = sys.argv[1:]
 with open(path, "w") as f:
     f.write(json.dumps({"version": version, "versionCode": int(vc), "zipUrl": zip_url, "changelog": changelog}, indent=2) + "\n")
 PY
-git add -- "$UPDATE_JSON_PATH"
-if declare -F release_files >/dev/null; then
-    RELEASE_FILES="" ZIP_SIZE="$(stat -c %s "$ZIP")"
-    release_files
-    for f in $RELEASE_FILES; do git add -- "$f"; done
-fi
-if [ -n "$SYNC_ROOT_PROP" ]; then
-    sed -i -E "s|^version=.*|version=$(sedq "$VERSION")|; s|^versionCode=.*|versionCode=$VC|; s|^updateJson=.*|updateJson=$(sedq "$UPDATE_URL")|" "$SYNC_ROOT_PROP"
-    git add -- "$SYNC_ROOT_PROP"
-fi
-git commit -q -m "update.json: $VERSION (versionCode $VC)"
-git_auth push -q origin HEAD:refs/heads/main || die "push of update.json failed"
+    git add -- "$UPDATE_JSON_PATH"
+    if declare -F release_files >/dev/null; then
+        RELEASE_FILES="" ZIP_SIZE="$(stat -c %s "$ZIP")"
+        release_files
+        for f in $RELEASE_FILES; do git add -- "$f"; done
+    fi
+    if [ -n "$SYNC_ROOT_PROP" ]; then
+        sed -i -E "s|^version=.*|version=$(sedq "$VERSION")|; s|^versionCode=.*|versionCode=$VC|; s|^updateJson=.*|updateJson=$(sedq "$UPDATE_URL")|" "$SYNC_ROOT_PROP"
+        git add -- "$SYNC_ROOT_PROP"
+    fi
+    git commit -q -m "update.json: $VERSION (versionCode $VC)"
+    git_auth push -q origin HEAD:refs/heads/main && break
+    [ "$attempt" -lt "$PUSH_ATTEMPTS" ] || die "push of update.json failed after $PUSH_ATTEMPTS attempts (main kept moving)"
+    log "push of update.json refused (attempt $attempt of $PUSH_ATTEMPTS): fetching main again"
+    attempt=$((attempt + 1))
+done
 got=""
 for i in 1 2 3 4 5; do
     got="$(curl -fsS --connect-timeout 30 --max-time 600 "$UPDATE_URL" | jget versionCode || true)"

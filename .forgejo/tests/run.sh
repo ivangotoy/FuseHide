@@ -500,6 +500,25 @@ log("UNEXPECTED " + " ".join(a))
 sys.exit(99)
 EOF
 chmod +x "$RM/shims/curl"
+# git shim: with SHIM_FAIL=race1 (race on the first push) or raceall (on every push) it lands a foreign
+# commit on the forge's main right before the push, as another commit to main between the release's
+# fetch and its push would; every call then runs the real git
+cat > "$RM/shims/git" <<'EOF'
+#!/usr/bin/env bash
+real="$(PATH=/usr/local/bin:/usr/bin:/bin command -v git)"
+if [ "${1:-}" = push ] && { [ "$SHIM_FAIL" = race1 ] || [ "$SHIM_FAIL" = raceall ]; }; then
+    n=$(($(cat "$SHIM_STATE/pushes" 2>/dev/null || echo 0) + 1)); echo "$n" > "$SHIM_STATE/pushes"
+    if [ "$SHIM_FAIL" = raceall ] || [ "$n" = 1 ]; then
+        g=("$real" --git-dir "$SHIM_STATE/forge.git")
+        blob="$(printf 'foreign %s\n' "$n" | "${g[@]}" hash-object -w --stdin)" &&
+            tree="$({ "${g[@]}" ls-tree main; printf '100644 blob %s\tforeign-%s.txt\n' "$blob" "$n"; } | "${g[@]}" mktree)" &&
+            c="$("${g[@]}" -c user.name=foreign -c user.email=foreign@example.invalid commit-tree "$tree" -p main -m "foreign $n")" &&
+            "${g[@]}" update-ref refs/heads/main "$c" || exit 98
+    fi
+fi
+exec "$real" "$@"
+EOF
+chmod +x "$RM/shims/git"
 RM_CHANGELOG="$(env -i bash -c '. "$1"; printf %s "$CHANGELOG_PATH"' _ "$CONF")"
 RM_FEED=https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json
 # $1 case name; $2 nonempty: the dispatched commit lacks the changelog file. Leaves RS (shim state), RW
@@ -573,6 +592,25 @@ if [ -n "$RM_CHANGELOG" ]; then
     check "release mode, changelog missing from the dispatched commit: refused before any draft" \
         sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && grep -q "changelog .* is not in" "$2" && [ "$3" = 0 ]' _ "$rc" "$RM/nolog.out" "$(rm_at '^POST ')"
 fi
+
+# a commit lands on main between the release's fetch and its push: the release is already published, so
+# the update.json commit is made again on the new tip and pushed, a bounded number of times
+rm_setup race1 && rm_run race1 race1; rc=$?
+check "release mode, main moves before the first update.json push: published and exits 0" [ "$rc" = 0 ]
+check "release mode, main moves before the first update.json push: update.json commit sits on the foreign commit, which is kept" \
+    sh -c '[ "$(git --git-dir "$1" log -1 --format=%s main^)" = "foreign 1" ] && [ "$(git --git-dir "$1" rev-parse main^^)" = "$2" ] &&
+        git --git-dir "$1" cat-file -e main:foreign-1.txt && [ "$(git --git-dir "$1" log -1 --format=%s main)" = "update.json: 1.400-ci7 (versionCode 400)" ]' \
+    _ "$RS/forge.git" "$RBASE"
+check "release mode, main moves before the first update.json push: pushed twice, feed checked after the second" \
+    sh -c '[ "$(cat "$1")" = 2 ] && [ "$2" -gt 0 ] && [ "$3" = 400 ]' _ "$RS/pushes" \
+    "$(rm_at '^GET https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json auth=no$')" "$(rm_feed versionCode)"
+rm_setup raceall && rm_run raceall raceall; rc=$?
+check "release mode, main moves before every update.json push: stops after 3 pushes, naming the bound" \
+    sh -c '[ "$1" != 0 ] && [ "$1" != 99 ] && [ "$(cat "$2")" = 3 ] && grep -q "push of update.json failed after 3 attempts" "$3"' \
+    _ "$rc" "$RS/pushes" "$RM/raceall.out"
+check "release mode, main moves before every update.json push: main keeps the foreign commits, no feed check" \
+    sh -c '[ "$(git --git-dir "$1" log -1 --format=%s main)" = "foreign 3" ] && [ "$2" = 0 ]' \
+    _ "$RS/forge.git" "$(rm_at '^GET https://forge.example.invalid/owner/FuseHide/raw/branch/main/.forgejo/update.json')"
 
 # .gitignore: upstream ignores /app/src/test/; the fork's tests live there, so a new test file must not be
 # ignored (a test left out of a commit still passes in the worktree). Real: the repo's .gitignore in a
