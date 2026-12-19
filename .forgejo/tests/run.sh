@@ -30,6 +30,8 @@ make_work() {
     printf 'echo native-tests >> "$STUB_LOG"\n' > "$W/app/src/test/cpp/run.sh"
     printf '%s\n' "$PROP_TEXT" > "$W/template/module/module.prop"
     cp "$ROOT/app/build.gradle.kts" "$W/app/build.gradle.kts"
+    mkdir -p "$W/uihelper/gradle/sfcompose-plugin"
+    cp "$ROOT/uihelper/gradle/sfcompose-plugin/build.gradle.kts" "$W/uihelper/gradle/sfcompose-plugin/build.gradle.kts"
     cat > "$W/gradlew" <<'EOF'
 #!/bin/sh
 echo "gradlew $*" >> "$STUB_LOG"
@@ -42,6 +44,7 @@ if command -v keytool >/dev/null 2>&1; then
 fi
 cp template/module/module.prop "$STUB_LOG.prop"
 cp app/build.gradle.kts "$STUB_LOG.gradle"
+cp uihelper/gradle/sfcompose-plugin/build.gradle.kts "$STUB_LOG.plugin"
 mkdir -p app/build/zygisk
 echo zip > app/build/zygisk/FuseHide-1.240_240-0123abc-release.zip
 EOF
@@ -75,6 +78,11 @@ if command -v keytool >/dev/null 2>&1; then
         'grep -A1 -x "    namespace = \"io.github.xiaotong6666.fusehide\"" "$1" | tail -n1 | grep -qx "    ndkVersion = \"30.0.16248370\""' _ "$W/gradle.log.gradle"
     check "build: one ndkVersion line, rest of app/build.gradle.kts unchanged" sh -c \
         'grep -v "^    ndkVersion = " "$1" | cmp -s - "$2"' _ "$W/gradle.log.gradle" "$ROOT/app/build.gradle.kts"
+    check "build: uihelper's Gradle plugin asks for the JDK 21 toolchain the image has" \
+        grep -qx '        languageVersion.set(JavaLanguageVersion.of(21))' "$W/gradle.log.plugin"
+    check "build: rest of the uihelper plugin build file unchanged" sh -c \
+        'diff "$1" "$2" | grep "^[<>]" | tr "\n" " " | grep -qx "< .*JavaLanguageVersion.of(17)) > .*JavaLanguageVersion.of(21)) "' _ \
+        "$ROOT/uihelper/gradle/sfcompose-plugin/build.gradle.kts" "$W/gradle.log.plugin"
     check "build: native host tests run before gradle" sh -c 'head -n1 "$1" | grep -qx native-tests' _ "$W/gradle.log"
     check "build: gradle runs the unit tests and the release build" grep -qx 'gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease' "$W/gradle.log"
     check "build: sign dir removed after success" [ ! -e "$W/home/sign" ]
@@ -98,6 +106,8 @@ make_work ndk; sed -i 's|^    namespace = .*|&\n    ndkVersion = "29.0.14206865"
 check "upstream names its own ndkVersion: build refused" [ "$rc" != 0 ]
 make_work ns; sed -i 's|^    namespace = .*|    namespace = "other"|' "$W/app/build.gradle.kts"; run_build; rc=$?
 check "upstream namespace line moved: build refused" [ "$rc" != 0 ]
+make_work jdk; sed -i 's|JavaLanguageVersion.of(17)|JavaLanguageVersion.of(11)|' "$W/uihelper/gradle/sfcompose-plugin/build.gradle.kts"; run_build; rc=$?
+check "uihelper plugin toolchain line changed upstream: build refused" sh -c '[ "$1" != 0 ] && grep -q "Java toolchain line not found" "$2"' _ "$rc" "$W/build.out"
 
 # release step (module-ci.sh): the signed zip is published byte for byte, its module.prop must already
 # hold the release values, and a versionCode not above the last published one is refused. The
