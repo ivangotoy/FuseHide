@@ -29,6 +29,7 @@ make_work() {
     mkdir -p "$W/home" "$W/out" "$W/template/module" "$W/app/src/test/cpp"
     printf 'echo native-tests >> "$STUB_LOG"\n' > "$W/app/src/test/cpp/run.sh"
     printf '%s\n' "$PROP_TEXT" > "$W/template/module/module.prop"
+    cp "$ROOT/app/build.gradle.kts" "$W/app/build.gradle.kts"
     cat > "$W/gradlew" <<'EOF'
 #!/bin/sh
 echo "gradlew $*" >> "$STUB_LOG"
@@ -40,6 +41,7 @@ if command -v keytool >/dev/null 2>&1; then
     keytool -list -keystore "$ks" -storepass android -alias androiddebugkey > "$STUB_LOG.ks" 2>&1 && echo opened >> "$STUB_LOG.ks"
 fi
 cp template/module/module.prop "$STUB_LOG.prop"
+cp app/build.gradle.kts "$STUB_LOG.gradle"
 mkdir -p app/build/zygisk
 echo zip > app/build/zygisk/FuseHide-1.240_240-0123abc-release.zip
 EOF
@@ -69,6 +71,10 @@ if command -v keytool >/dev/null 2>&1; then
     check "build: local.properties and sign dir owner-only during gradle" [ "$(tr '\n' ' ' < "$W/gradle.log.perm")" = "600 700 " ]
     check "build: local.properties names the throwaway keystore" grep -qx "ANDROID_DEBUG_KEYSTORE=$W/home/sign/debug.keystore" "$W/gradle.log.props"
     check "build: throwaway keystore opens as upstream expects (android/androiddebugkey)" grep -qx opened "$W/gradle.log.ks"
+    check "build: gradle builds the native libraries with NDK r30 (30.0.16248370), set after the namespace" sh -c \
+        'grep -A1 -x "    namespace = \"io.github.xiaotong6666.fusehide\"" "$1" | tail -n1 | grep -qx "    ndkVersion = \"30.0.16248370\""' _ "$W/gradle.log.gradle"
+    check "build: one ndkVersion line, rest of app/build.gradle.kts unchanged" sh -c \
+        'grep -v "^    ndkVersion = " "$1" | cmp -s - "$2"' _ "$W/gradle.log.gradle" "$ROOT/app/build.gradle.kts"
     check "build: native host tests run before gradle" sh -c 'head -n1 "$1" | grep -qx native-tests' _ "$W/gradle.log"
     check "build: gradle runs the unit tests and the release build" grep -qx 'gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease' "$W/gradle.log"
     check "build: sign dir removed after success" [ ! -e "$W/home/sign" ]
@@ -88,6 +94,10 @@ make_work url; T_SERVER='https://forge.example.invalid/a|b' run_build; rc=$?
 check "URL with sed metacharacters: build refused" [ "$rc" != 0 ]
 make_work moved; sed -i 's/^version=.*/version=1.0/' "$W/template/module/module.prop"; run_build; rc=$?
 check "upstream version line moved: build refused" [ "$rc" != 0 ]
+make_work ndk; sed -i 's|^    namespace = .*|&\n    ndkVersion = "29.0.14206865"|' "$W/app/build.gradle.kts"; run_build; rc=$?
+check "upstream names its own ndkVersion: build refused" [ "$rc" != 0 ]
+make_work ns; sed -i 's|^    namespace = .*|    namespace = "other"|' "$W/app/build.gradle.kts"; run_build; rc=$?
+check "upstream namespace line moved: build refused" [ "$rc" != 0 ]
 
 # release step (module-ci.sh): the signed zip is published byte for byte, its module.prop must already
 # hold the release values, and a versionCode not above the last published one is refused. The

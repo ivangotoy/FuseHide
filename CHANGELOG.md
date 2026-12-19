@@ -8,6 +8,11 @@ Each release has one section, headed "## <date> after <version>", where the vers
 `.forgejo/update.json` when the section is started (the release that is live then). Changes go into
 that section until the next release; the release copies it into its release notes.
 
+## 2026-12-19 after 1.416-ci13
+
+- Built with Android NDK r30 (30.0.16248370).
+- Merged upstream: newer uihelper, build tools and libraries; local debug APKs are smaller.
+
 ## 2026-12-16 after 1.408-ci12
 
 - Debug tab: Create, Mkdir, Rmdir, Unlink and Rename hand a path with a character above U+FFFF
