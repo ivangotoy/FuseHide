@@ -8,6 +8,17 @@ Each release has one section, headed "## <date> after <version>", where the vers
 `.forgejo/update.json` when the section is started (the release that is live then). Changes go into
 that section until the next release; the release copies it into its release notes.
 
+## 2027-01-01 after 1.421-ci15
+
+- Merged upstream: listing a folder now also tells the module the folder's own path when the kernel
+  serves the listing itself (FUSE-BPF). Before, a later lookup in that folder could miss a hide rule.
+- Merged upstream: the session hook is also installed on a MediaProvider that imports
+  `fuse_session_new_versioned`.
+- Merged upstream: hooks that are installed from MediaProvider's library file no longer read freed
+  memory while they are set up.
+- Merged upstream: newer uihelper and UI libraries, steadier blur when switching tabs, and a smaller
+  download (the app's code is stored compressed).
+
 ## 2026-12-19 after 1.416-ci13
 
 - Built with Android NDK r30 (30.0.16248370).
