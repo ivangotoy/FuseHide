@@ -664,6 +664,9 @@ class MainActivity :
             delay(RESTART_ACK_TIMEOUT_MS)
             if (pendingRestartToken == token) {
                 LOGGER.w("MediaProvider restart acknowledgement timed out")
+                // a busy MediaProvider may still get the request: without its acknowledgement it
+                // does not end (RestartRequest.handle)
+                acknowledgement.cancel()
                 clearPendingRestart(token)
                 if (!statusCheckInFlight) {
                     startStatusCheck()

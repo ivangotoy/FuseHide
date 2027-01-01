@@ -18,7 +18,13 @@ that section until the next release; the release copies it into its release note
   memory while they are set up.
 - Merged upstream: newer uihelper and UI libraries, steadier blur when switching tabs, and a smaller
   download (the app's code is stored compressed).
+- Security: on an SD card or USB drive a hidden name is also hidden when it is asked for with dots at its
+  end (`private.`). The card opens the same folder under both names, so its content could be read.
 - Release pipeline: version codes stay above upstream's last release (now v250).
+- The installer stops when a file could not be unpacked whole (storage full, read error). Before, it could
+  report a damaged module as installed.
+- A MediaProvider restart that the app gave up on no longer happens later on.
+- Release pipeline: code that runs during the build can no longer reach the step that publishes.
 
 ## 2026-12-19 after 1.416-ci13
 
