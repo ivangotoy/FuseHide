@@ -18,6 +18,7 @@ that section until the next release; the release copies it into its release note
   memory while they are set up.
 - Merged upstream: newer uihelper and UI libraries, steadier blur when switching tabs, and a smaller
   download (the app's code is stored compressed).
+- Release pipeline: version codes stay above upstream's last release (now v250).
 
 ## 2026-12-19 after 1.416-ci13
 
