@@ -27,7 +27,7 @@ that section until the next release; the release copies it into its release note
 
 ## 2026-12-16 after 1.408-ci12
 
-- Debug tab: Create, Mkdir, Rmdir, Unlink and Rename hand a path with a character above U+FFFF
+- Probe tab: Create, Mkdir, Rmdir, Unlink and Rename hand a path with a character above U+FFFF
   (emoji and the like) to the file system in standard UTF-8. Before, such a character reached it in
   JNI's modified UTF-8 (two 3-byte halves), so Create and Mkdir made an entry with a different name
   and the others answered "not found" for the real entry.
