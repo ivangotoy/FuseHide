@@ -231,6 +231,8 @@ A target written in the app's editor as `/sdcard/X` or `/storage/emulated/<user>
 
 Targets are matched ignoring the case of ASCII letters, and the non-ASCII spellings that a casefolding filesystem reads as ASCII (such as `ſ` for `s`, `ß` for `ss` or the Kelvin sign for `k`) count as those letters. Other non-ASCII letters are compared as written: a target `Ü` hides `Ü` but not `ü`, although the storage may open both under either name.
 
+On an SD card or USB drive with vfat or exFAT, a target `private` also hides `private.`, because the card opens both as the same folder. The short name vfat gives a long one (`LONGNA~1` for `long name`) is not recognised.
+
 ### Which apps receive global rules
 
 `hiddenPackages` is the package allow-list for the **global** hide rule.

@@ -79,6 +79,10 @@ void CompileHiddenTargetSets(CompiledHideRule& rule);
 std::string CanonicalizeHiddenEntryNameForMatch(std::string_view name);
 std::string CanonicalizeRelativeHiddenPathForMatch(std::string_view path);
 std::optional<std::string> RelativePathForVisibleRoot(std::string_view path);
+// path as a vfat or exFAT volume opens it: both drop the dots at the end of a name, so
+// Download/private. is Download/private there. Nothing when path is on another file system, where
+// such a name is a file of its own, or when it has no such dots.
+std::optional<std::string> PathWithoutIgnoredDots(std::string_view path);
 // After a rename of fromRelative to toRelative (both relative to the storage root), adds to config
 // the hidden targets the rename moved: every root entry name or relative path at or below
 // fromRelative, at the same place below toRelative. Returns whether config gained a target.

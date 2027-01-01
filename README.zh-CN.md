@@ -239,6 +239,8 @@ native policy 会规范化路径前后的 `/` 与重复分隔符。
 
 目标匹配时忽略 ASCII 字母的大小写，大小写折叠文件系统读作 ASCII 的非 ASCII 写法（例如 `ſ` 作 `s`、`ß` 作 `ss`、开尔文符号作 `k`）按对应字母处理。其他非 ASCII 字母按原样比较：目标 `Ü` 隐藏 `Ü`，但不隐藏 `ü`，尽管存储可能用任一名称打开二者。
 
+在 vfat 或 exFAT 的 SD 卡或 U 盘上，目标 `private` 也会隐藏 `private.`，因为存储卡把二者作为同一个文件夹打开。vfat 为长文件名生成的短名称（如 `long name` 的 `LONGNA~1`）不会被识别。
+
 ### 哪些应用获得全局规则
 
 `hiddenPackages` 是**全局规则**的 package allow-list。

@@ -330,6 +330,44 @@ void CompileHiddenTargetSets(CompiledHideRule& rule) {
     }
 }
 
+namespace {
+// A volume stock vold mounts is vfat or exFAT. A 16-digit serial or a full UUID is another file
+// system (NTFS, ext4, f2fs), which keeps the dots.
+bool IsDotDroppingRoot(std::string_view root) {
+    constexpr std::string_view prefix = "/storage/";
+    if (!root.starts_with(prefix))
+        return false;
+    root.remove_prefix(prefix.size());
+    return IsHexGroups(root, {4, 4}) || IsVoldPublicId(root);
+}
+
+std::string_view WithoutTrailingDots(std::string_view name) {
+    while (name.ends_with('.'))
+        name.remove_suffix(1);
+    return name;
+}
+}  // namespace
+
+std::optional<std::string> PathWithoutIgnoredDots(std::string_view path) {
+    if (!path.ends_with('.') && path.find("./") == std::string_view::npos)
+        return std::nullopt;
+    const auto root = VisibleStorageRootForPath(path);
+    if (!root || !IsDotDroppingRoot(*root))
+        return std::nullopt;
+    std::string out(*root);
+    for (size_t begin = root->size(); begin < path.size();) {
+        const size_t end = std::min(path.find('/', begin + 1), path.size());
+        const auto name = WithoutTrailingDots(path.substr(begin + 1, end - begin - 1));
+        // only dots: no entry of such a volume
+        if (name.empty() && end > begin + 1)
+            return std::nullopt;
+        out += '/';
+        out += name;
+        begin = end;
+    }
+    return out == path ? std::nullopt : std::optional<std::string>(std::move(out));
+}
+
 std::optional<std::string> RelativePathForVisibleRoot(std::string_view path) {
     const auto relativePath = RelativePathViewForVisibleRoot(path);
     if (!relativePath.has_value()) {
@@ -498,11 +536,13 @@ bool IsConfiguredHiddenRootEntryNameForRule(const CompiledHideRule& rule, std::s
 bool IsHiddenRootEntryNameForRule(const CompiledHideRule& rule, std::string_view name,
                                   std::string_view rootPath) {
     return IsConfiguredHiddenRootEntryNameForRule(rule, name) ||
+           (name.ends_with('.') && IsDotDroppingRoot(rootPath) &&
+            IsConfiguredHiddenRootEntryNameForRule(rule, WithoutTrailingDots(name))) ||
            (HideAllForStorageRoot(rule, rootPath) &&
             IsWildcardRootEntryCandidate(rule, name, rootPath));
 }
 
-bool IsAnyHiddenSubtreePathForRule(const CompiledHideRule& rule, std::string_view path) {
+bool IsAnyHiddenSubtreePathAsWritten(const CompiledHideRule& rule, std::string_view path) {
     if (const auto relativePath = RelativePathViewForVisibleRoot(path);
         relativePath.has_value() && MatchesRelativeHiddenPathList(rule, *relativePath, false)) {
         return true;
@@ -526,7 +566,14 @@ bool IsAnyHiddenSubtreePathForRule(const CompiledHideRule& rule, std::string_vie
     return false;
 }
 
-bool IsExactHiddenTargetPathForRule(const CompiledHideRule& rule, std::string_view path) {
+bool IsAnyHiddenSubtreePathForRule(const CompiledHideRule& rule, std::string_view path) {
+    if (IsAnyHiddenSubtreePathAsWritten(rule, path))
+        return true;
+    const auto opened = PathWithoutIgnoredDots(path);
+    return opened && IsAnyHiddenSubtreePathAsWritten(rule, *opened);
+}
+
+bool IsExactHiddenTargetPathAsWritten(const CompiledHideRule& rule, std::string_view path) {
     if (const auto relativePath = RelativePathViewForVisibleRoot(path);
         relativePath.has_value() && MatchesRelativeHiddenPathList(rule, *relativePath, true)) {
         return true;
@@ -548,7 +595,14 @@ bool IsExactHiddenTargetPathForRule(const CompiledHideRule& rule, std::string_vi
     return false;
 }
 
-bool IsParentOfExactHiddenTargetPathForRule(const CompiledHideRule& rule, std::string_view path) {
+bool IsExactHiddenTargetPathForRule(const CompiledHideRule& rule, std::string_view path) {
+    if (IsExactHiddenTargetPathAsWritten(rule, path))
+        return true;
+    const auto opened = PathWithoutIgnoredDots(path);
+    return opened && IsExactHiddenTargetPathAsWritten(rule, *opened);
+}
+
+bool IsParentOfExactHiddenTargetPathAsWritten(const CompiledHideRule& rule, std::string_view path) {
     // Root targets and nested relative targets need different list filtering keys. Root-level
     // targets can be recognized by child name alone under /storage/emulated/0, but nested targets
     // need the exact visible parent path so reply_buf can rebuild parentPath + childName.
@@ -561,6 +615,13 @@ bool IsParentOfExactHiddenTargetPathForRule(const CompiledHideRule& rule, std::s
     }
     return rule.exactHiddenTargetParentRelativePathSet.find(CanonicalizeRelativeHiddenPathForMatch(
                *relativePath)) != rule.exactHiddenTargetParentRelativePathSet.end();
+}
+
+bool IsParentOfExactHiddenTargetPathForRule(const CompiledHideRule& rule, std::string_view path) {
+    if (IsParentOfExactHiddenTargetPathAsWritten(rule, path))
+        return true;
+    const auto opened = PathWithoutIgnoredDots(path);
+    return opened && IsParentOfExactHiddenTargetPathAsWritten(rule, *opened);
 }
 
 }  // namespace

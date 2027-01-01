@@ -698,6 +698,10 @@ bool MayParticipateInHidePolicy(std::string_view path, const CompiledHideRule* r
     if (rule == nullptr) {
         return false;
     }
+    if (const auto opened = PathWithoutIgnoredDots(path);
+        opened && MayParticipateInHidePolicy(*opened, rule)) {
+        return true;
+    }
 
     if (const auto rootPath = VisibleStorageRootForPath(path);
         rootPath && path.size() > rootPath->size()) {
@@ -754,6 +758,8 @@ bool IsProtectedTrackedPath(std::string_view path) {
     if (rule == nullptr) {
         return false;
     }
+    if (const auto opened = PathWithoutIgnoredDots(path); opened && IsProtectedTrackedPath(*opened))
+        return true;
 
     if (const auto root = VisibleStorageRootForPath(path); root && path == *root)
         return !rule->hiddenRootEntryNames.empty() || HideAllForStorageRoot(*rule, *root) ||
