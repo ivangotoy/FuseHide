@@ -229,7 +229,8 @@ check "uninstall: other files kept" [ "$(find "$U/data" -name other.bin | wc -l)
 
 # build step (module-ci.sh build, run as root in the job container). Python shims come first in
 # PATH: setpriv records its argv and the SIGN_* names of the environment it hands on, runs the
-# build-user command without changing the uid and never runs a kill; chown only records. The
+# build-user command without changing the uid and never runs a kill (it notes the *TOKEN* names of its
+# environment and ends with the next number of kill.plan, 0 without one); chown only records. The
 # script copy's BUILD_UID is a uid with no process, or this test's own uid where a surviving
 # build-user task is wanted; nothing is ever killed. JAVA_HOME_21/bin/java is a python stand-in for
 # the signer: it records its argv, the SIGN_* names of its environment, the mode of the jar's
@@ -243,7 +244,14 @@ printf '%s\n' '#!/usr/bin/env python3' 'import os, sys' \
     'cmd = args[n:]' \
     'with open(log, "a") as f:' \
     '    f.write("setpriv %s | sign_env=%s\n" % (" ".join(args), ",".join(sorted(k for k in os.environ if k.startswith("SIGN_")))))' \
-    'if not cmd or cmd[0] == "kill":' '    sys.exit(0 if cmd else 2)' \
+    'if not cmd:' '    sys.exit(2)' \
+    'if cmd[0] == "kill":' '    d = os.path.dirname(log)' \
+    '    with open(os.path.join(d, "kill.env"), "a") as f:' \
+    '        f.write("tokens=%s\n" % ",".join(sorted(k for k in os.environ if "TOKEN" in k)))' \
+    '    plan = os.path.join(d, "kill.plan")' \
+    '    rcs = open(plan).read().split() if os.path.exists(plan) else []' \
+    '    with open(plan, "w") as f:' '        f.write(" ".join(rcs[1:]))' \
+    '    sys.exit(int(rcs[0]) if rcs else 0)' \
     'os.execvp(cmd[0], cmd)' > "$SHIMS/setpriv"
 printf '%s\n' '#!/usr/bin/env python3' 'import os, sys' \
     'with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "calls.log"), "a") as f:' \
@@ -289,13 +297,25 @@ bm_work() {
     git -C "$BW" init -q && git -C "$BW" add -A &&
         git -C "$BW" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm fixture
 }
+# the runner's command files as forgejo-runner 13.3.0 makes them (act/runner/step.go: mode 0666 in one
+# folder, GITHUB_* and FORGEJO_* name the same files); BM_ENV names them to run_bm
+bm_runner() {
+    ACT="$B/act"; rm -rf "$ACT"; mkdir -p "$ACT"; chmod 755 "$ACT"
+    BM_ENV=(GITHUB_ACTIONS=true FORGEJO_ACTIONS=true "FORGEJO_TOKEN=$(printf 'fixture-%s' forge)" "GITHUB_TOKEN=$(printf 'fixture-%s' forge)")
+    local p
+    for p in ENV:envs.txt PATH:pathcmd.txt OUTPUT:outputcmd.txt STATE:statecmd.txt STEP_SUMMARY:SUMMARY.md; do
+        : > "$ACT/${p#*:}"; chmod 666 "$ACT/${p#*:}"
+        BM_ENV+=("GITHUB_${p%%:*}=$ACT/${p#*:}" "FORGEJO_${p%%:*}=$ACT/${p#*:}")
+    done
+}
+BM_ENV=()
 run_bm() {
-    : > "$SHIMS/calls.log"
+    : > "$SHIMS/calls.log"; : > "$SHIMS/kill.env"; printf '%s' "${T_KILLS:-}" > "$SHIMS/kill.plan"
     [ "$(env -i PATH="$BM_PATH" bash -c 'command -v setpriv')" = "$SHIMS/setpriv" ] || return 99
     (cd "$B" && env -i PATH="$BM_PATH" HOME="$B/home" TMPDIR="$B/tmp" SERVER_URL=https://forge.example.invalid \
         REPOSITORY=owner/FuseHide BASE_SHA="$(git -C "$BW" rev-parse HEAD)" RUN_NUMBER=7 \
         JAVA_HOME_21="$B/jdk" STUB_CERT="${T_CERT:-$FIXCERT}" SIGN_KEYSTORE_B64="$FIXB64" SIGN_KEY_ALIAS=forkkey \
-        SIGN_STORE_PASSWORD="$PW" SIGN_KEY_PASSWORD="${T_KEYPW-$PW}" \
+        SIGN_STORE_PASSWORD="$PW" SIGN_KEY_PASSWORD="${T_KEYPW-$PW}" ${BM_ENV[@]+"${BM_ENV[@]}"} \
         bash "$BW/.forgejo/module-ci.sh" build "$BW") > "$BW.out" 2>&1
 }
 # line number of the first line of calls.log matching $1 (0: none)
@@ -348,6 +368,49 @@ check "signing: key and pinned jar copy in a root-only directory, removed after"
 check "signing: the published zip is the verified one" \
     sh -c 'grep -q " verify .* | in=$(sha256sum < "$2" | cut -d" " -f1)\$" "$1" && tail -n1 "$2" | grep -qx "signed by fixture"' \
     _ "$SHIMS/calls.log" "$BW/.ci-out/module.zip"
+
+# the runner gives the next step, which has the release token, what its command files hold: while the
+# build user's code runs they are closed to him, a changed one stops the build before the signer, and
+# the kill, which runs as that user, carries none of the step's automatic tokens
+bm_stopped() { # $1 text of the error, rc in $rc
+    [ "$rc" != 0 ] && [ "$rc" != 99 ] && grep '^ERROR: ' "$BW.out" | grep -qF -e "$1" &&
+        [ "$(first_at '^java ')" = 0 ] && [ ! -e "$BW/.ci-out/desc" ]
+}
+bm_runner
+T_BUILD="stat -c '%a %n' $ACT/* > \"\$OUT/cmd-modes\"" bm_work cmdfiles "$NOUID" && run_bm; rc=$?
+check "command files: a build that leaves them alone is done" \
+    sh -c '[ "$1" = 0 ] && grep -q "build done" "$2" && [ -f "$3" ]' _ "$rc" "$BW.out" "$BW/.ci-out/module.zip"
+check "command files: all five are closed to the build user while his code runs" \
+    sh -c '[ "$(grep -c "^600 " "$1")" = 5 ] && [ "$(wc -l < "$1")" = 5 ]' _ "$BW/.ci-out/cmd-modes"
+check "kill: none of the step's tokens in its environment, which the build user can read" \
+    sh -c '[ -s "$1" ] && ! grep -qvx "tokens=" "$1"' _ "$SHIMS/kill.env"
+for f in envs.txt pathcmd.txt outputcmd.txt statecmd.txt SUMMARY.md; do
+    bm_runner
+    T_BUILD="printf 'BASH_ENV=/evil\\n' >> $ACT/$f" bm_work "cmd-$f" "$NOUID" && run_bm; rc=$?
+    check "command files: a line added to $f stops the build before the signer" bm_stopped "command files were changed"
+done
+bm_runner
+T_BUILD="cp $ACT/envs.txt $ACT/n; chmod 600 $ACT/n; mv $ACT/n $ACT/envs.txt" bm_work cmdswap "$NOUID" && run_bm; rc=$?
+check "command files: another file in the place of envs.txt stops the build" bm_stopped "command files were changed"
+bm_runner; chmod 777 "$ACT"
+bm_work cmddir "$NOUID" && run_bm; rc=$?
+check "command files: a folder others can write to stops the build before the build user runs" \
+    sh -c '[ "$1" = 0 ] && ! grep -q " build-user " "$2"' _ "$(bm_stopped "others can write in the folder"; echo $?)" "$SHIMS/calls.log"
+bm_runner; mv "$ACT/envs.txt" "$ACT/real"; ln -s real "$ACT/envs.txt"
+bm_work cmdlink "$NOUID" && run_bm; rc=$?
+check "command files: a link stops the build" bm_stopped "is not a regular file of this user"
+for v in GITHUB_ACTIONS FORGEJO_ACTIONS; do
+    BM_ENV=("$v=true")
+    bm_work "cmdnone-$v" "$NOUID" && run_bm; rc=$?
+    check "command files: a runner ($v) that names none stops the build" bm_stopped "the runner names no GITHUB_ENV"
+done
+BM_ENV=()
+# a kill that the build user's code ended first (137) does not count, even when nothing of him is seen
+bm_work killed "$NOUID" && T_KILLS='137 143 0' run_bm; rc=$?
+check "kill: one that was itself ended is repeated until one ran to its end" \
+    sh -c '[ "$1" = 0 ] && [ "$(grep -c " kill -9 -- -1 " "$2")" = 3 ]' _ "$rc" "$SHIMS/calls.log"
+bm_work neverkilled "$NOUID" && T_KILLS="$(printf '137 %.0s' $(seq 1 40))" run_bm; rc=$?
+check "kill: one that never runs to its end stops the build" bm_stopped "survived the kill (exit 137)"
 
 bm_work nosecret "$NOUID" && T_KEYPW='' run_bm; rc=$?
 check "missing signing secret: build refused before the build user ran" \
