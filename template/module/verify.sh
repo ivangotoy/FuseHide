@@ -43,6 +43,7 @@ extract() {
     file_path="$dir/$file"
   fi
 
-  unzip $opts "$zip" "$file" -d "$dir" >&2
+  # a failed write leaves the first part of the file behind
+  unzip $opts "$zip" "$file" -d "$dir" >&2 || abort_verify "Unable to extract $file"
   [ -e "$file_path" ] || abort_verify "$file not exists"
 }

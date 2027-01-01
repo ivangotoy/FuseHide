@@ -737,5 +737,47 @@ GI="$SCRATCH/gitignore"; mkdir -p "$GI"; cp "$ROOT/.gitignore" "$GI/.gitignore";
 check "gitignore: a new test file under app/src/test/ is not ignored" \
     sh -c 'git -C "$1" -c core.excludesFile=/dev/null check-ignore app/src/test/cpp/new_test.cpp app/src/test/java/NewTest.kt >/dev/null; [ $? = 1 ]' _ "$GI"
 
+# the installer: an unzip that fails half way (storage full) leaves a part of the file behind, and the
+# install has to stop there. Real: customize.sh, verify.sh, util_functions.sh. unzip is a stand-in over a
+# folder, because one that fails at a chosen file is needed.
+IN="$SCRATCH/installer"; mkdir -p "$IN/zip/lib/arm64-v8a" "$IN/bin"
+cp "$ROOT"/template/module/*.sh "$ROOT/template/module/module.prop" "$IN/zip/"
+for f in skip_mount sepolicy.rule classes.dex classes2.dex lib/arm64-v8a/libfusehide.so lib/arm64-v8a/libzygisk.so; do
+    echo "first half, second half of $f" > "$IN/zip/$f"
+done
+cat > "$IN/bin/unzip" <<'EOF'
+#!/bin/sh
+case "$1" in
+-l) cd "$2" && find . -type f | sed 's|^\./|   30  2027-01-01 00:00   |'; exit ;;
+-p) [ -f "$2/$3" ] || exit 11
+    # Info-ZIP answers 0 when the write to stdout fails
+    [ "$3" != "$BREAK" ] || { head -c 10 "$2/$3"; exit 0; }
+    cat "$2/$3" ;;
+*) [ -f "$2/$3" ] || exit 11
+    mkdir -p "$5/$(dirname "$3")"
+    [ "$3" != "$BREAK" ] || { head -c 10 "$2/$3" > "$5/$3"; exit 1; }
+    cat "$2/$3" > "$5/$3" ;;
+esac
+EOF
+chmod +x "$IN/bin/unzip"
+in_run() { # <file the unpack breaks at>; 0 when the install reports success
+    rm -rf "$IN/mod" "$IN/tmp"; mkdir -p "$IN/mod" "$IN/tmp"
+    env -i PATH="$IN/bin:$PATH" BREAK="$1" ZIPFILE="$IN/zip" MODPATH="$IN/mod" TMPDIR="$IN/tmp" BOOTMODE=true \
+        ARCH=arm64 API=34 sh -c 'ui_print() { echo "$1"; }; abort() { echo "abort: $1"; exit 1; }
+            pm() { cat > /dev/null; }; wc() { echo 30; }; cat() { [ -d "$1" ] || command cat "$@"; }
+            set_perm() { :; }; set_perm_recursive() { :; }; . "$1"' _ "$IN/zip/customize.sh" > "$IN/log" 2>&1
+    grep -qx "FuseHide zygisk module installed" "$IN/log"
+}
+in_same() { cmp -s "$IN/zip/classes.dex" "$IN/mod/dex/injected.dex" && cmp -s "$IN/zip/classes2.dex" "$IN/mod/dex/injected2.dex" &&
+    [ ! -e "$IN/mod/dex/injected3.dex" ] && cmp -s "$IN/zip/lib/arm64-v8a/libzygisk.so" "$IN/mod/zygisk/arm64-v8a.so" &&
+    cmp -s "$IN/zip/lib/arm64-v8a/libfusehide.so" "$IN/mod/lib/arm64-v8a/libfusehide.so"; }
+in_run ""; rc=$?
+check "installer: a whole unpack installs every dex file and library" sh -c '[ "$1" = 0 ] && [ "$2" = 0 ]' _ "$rc" "$(in_same; echo $?)"
+for f in module.prop sepolicy.rule lib/arm64-v8a/libfusehide.so lib/arm64-v8a/libzygisk.so classes.dex classes2.dex; do
+    in_run "$f"; rc=$?
+    check "installer: an unpack that breaks at $f stops the install and names the file" \
+        sh -c '[ "$1" != 0 ] && grep -q "Unable to extract $2" "$3"' _ "$rc" "$f" "$IN/log"
+done
+
 echo "passed $PASS failed $FAIL skipped $SKIP"
 [ "$FAIL" = 0 ]

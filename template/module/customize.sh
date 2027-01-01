@@ -4,7 +4,7 @@
 SKIPUNZIP=1
 
 ui_print "- Extracting verify.sh"
-unzip -o "$ZIPFILE" 'verify.sh' -d "$TMPDIR" >&2
+unzip -o "$ZIPFILE" 'verify.sh' -d "$TMPDIR" >&2 || abort "Unable to extract verify.sh"
 [ -f "$TMPDIR/verify.sh" ] || abort "Unable to extract verify.sh"
 . "$TMPDIR/verify.sh"
 
@@ -45,6 +45,8 @@ mv "$MODPATH/lib/$APK_ABI/libzygisk.so" "$MODPATH/zygisk/$APK_ABI.so" || abort "
 
 ui_print "- Extracting injected dex payload"
 mkdir -p "$MODPATH/dex"
+# The list tells the last dex file from one that could not be unpacked.
+zip_list=$(unzip -l "$ZIPFILE") || abort "Unable to list the module zip"
 dex_index=1
 while true; do
   if [ "$dex_index" -eq 1 ]; then
@@ -54,10 +56,9 @@ while true; do
     source_dex="classes${dex_index}.dex"
     target_dex="injected${dex_index}.dex"
   fi
-  if ! unzip -p "$ZIPFILE" "$source_dex" > "$MODPATH/dex/$target_dex" 2>/dev/null; then
-    rm -f "$MODPATH/dex/$target_dex"
-    break
-  fi
+  printf '%s\n' "$zip_list" | grep -q "[[:space:]]$source_dex\$" || break
+  extract "$ZIPFILE" "$source_dex" "$MODPATH/dex"
+  mv "$MODPATH/dex/$source_dex" "$MODPATH/dex/$target_dex" || abort "Failed to move $source_dex"
   if [ ! -s "$MODPATH/dex/$target_dex" ]; then
     rm -f "$MODPATH/dex/$target_dex"
     [ "$dex_index" -eq 1 ] && abort "classes.dex is missing or empty"
