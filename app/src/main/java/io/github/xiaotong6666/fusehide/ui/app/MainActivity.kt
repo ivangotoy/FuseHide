@@ -486,7 +486,7 @@ class MainActivity :
                         }
 
                         when (uiState.uiMode) {
-                            UiMode.Material, UiMode.Glasmio -> Surface(
+                            UiMode.Material, UiMode.Glasmio, UiMode.Fluent -> Surface(
                                 modifier = Modifier.fillMaxSize(),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                             ) {

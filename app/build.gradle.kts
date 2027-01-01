@@ -128,12 +128,16 @@ android {
     packaging {
         jniLibs {
             excludes += "**/libdobby.so"
+            // LSPosed loads libfusehide.so directly from the APK and skips compressed entries.
             useLegacyPackaging = false
         }
     }
 }
 
 androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.dex.useLegacyPackaging.set(true)
+    }
     onVariants(selector().withBuildType("debug")) { variant ->
         variant.packaging.dex.useLegacyPackaging.set(true)
     }
@@ -141,7 +145,7 @@ androidComponents {
 
 dependencies {
     compileOnly(libs.api)
-    implementation(project(path = ":uihelper"))
+    implementation(libs.uihelper)
     implementation(libs.miuix.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)

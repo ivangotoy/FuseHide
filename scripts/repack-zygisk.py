@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from typing import Optional
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 
 APK_SIGNATURE_FILES = (
@@ -258,6 +258,10 @@ def package_module(
 def validate_module_archive(archive_path: Path) -> None:
     with ZipFile(archive_path, "r") as archive:
         names = set(archive.namelist())
+        fusehide_libs = [
+            entry for entry in archive.infolist()
+            if entry.filename.startswith("lib/") and entry.filename.endswith("/libfusehide.so")
+        ]
 
     missing = sorted(template_entry_names() - names)
     if "classes.dex" not in names:
@@ -266,17 +270,27 @@ def validate_module_archive(archive_path: Path) -> None:
         name.startswith("lib/") and name.endswith("/libzygisk.so") for name in names
     ):
         missing.append("lib/<abi>/libzygisk.so")
-    if not any(
-        name.startswith("lib/") and name.endswith("/libfusehide.so") for name in names
-    ):
+    if not fusehide_libs:
         missing.append("lib/<abi>/libfusehide.so")
     if missing:
         raise RuntimeError(
             f"Module archive is incomplete: {archive_path}\nMissing: {', '.join(missing)}"
         )
+    compressed = [entry.filename for entry in fusehide_libs if entry.compress_type != ZIP_STORED]
+    if compressed:
+        raise RuntimeError(
+            f"LSPosed requires uncompressed native libraries in {archive_path}: {', '.join(compressed)}"
+        )
 
 
-def zipalign_and_sign(unsigned_path: Path, final_path: Path, sdk_root: Optional[Path], signing: Optional[dict[str, str]]) -> None:
+def zipalign_and_sign(
+    unsigned_path: Path,
+    final_path: Path,
+    sdk_root: Optional[Path],
+    signing: Optional[dict[str, str]],
+    *,
+    use_zopfli: bool,
+) -> None:
     zipalign = find_android_tool("zipalign", sdk_root)
     if zipalign is None:
         raise FileNotFoundError("zipalign not found in PATH or Android SDK build-tools")
@@ -285,7 +299,8 @@ def zipalign_and_sign(unsigned_path: Path, final_path: Path, sdk_root: Optional[
     if aligned_path.exists():
         aligned_path.unlink()
 
-    run_cmd([str(zipalign), "-P", "16", "-f", "4", str(unsigned_path), str(aligned_path)], "zipalign failed")
+    flags = ["-z"] if use_zopfli else []
+    run_cmd([str(zipalign), *flags, "-P", "16", "-f", "4", str(unsigned_path), str(aligned_path)], "zipalign failed")
 
     try:
         if signing is None:
@@ -398,7 +413,7 @@ def main() -> int:
             commit_hash,
             args.build_type,
         )
-        zipalign_and_sign(unsigned_path, final_path, sdk_root, signing)
+        zipalign_and_sign(unsigned_path, final_path, sdk_root, signing, use_zopfli=args.build_type == "release")
         validate_module_archive(final_path)
         if args.in_place:
             shutil.copy2(final_path, apk_path)
